@@ -513,7 +513,6 @@ class TransactionDetail {
   });
 
   factory TransactionDetail.fromJson(Map<String, dynamic> json) {
-    print('openn : ${json['open_nota_payments']}');
     try {
       return TransactionDetail(
         id: json['id'],

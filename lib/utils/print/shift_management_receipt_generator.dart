@@ -666,6 +666,7 @@ Future<List<int>> generateShiftManagementReceiptBytes(
       print("🌐 Fetching online transactions (skip already-local)...");
       await _aggregateItemsFromOnline(
         cashierSessionId: cashierSessionId,
+        cashierSessionLocalId: cashierSessionLocalId,
         aggregatedItems: aggregatedItems,
         skipCodes: processedCodes,
       );
@@ -905,6 +906,7 @@ Future<void> _aggregateItemsFromLocal({
 // =============================================================
 Future<void> _aggregateItemsFromOnline({
   required int cashierSessionId,
+  required String? cashierSessionLocalId,
   required Map<String, AggregatedItem> aggregatedItems,
   Set<String>? skipCodes, // ← parameter baru
 }) async {
@@ -914,6 +916,7 @@ Future<void> _aggregateItemsFromOnline({
   while (hasMorePages) {
     final transactionList = await salesReportService.getCashierTransactionList(
       cashierSessionId: cashierSessionId,
+      cashierSessionLocalId: cashierSessionLocalId,
       status: 'completed',
       page: currentPage,
       perPage: 20,
