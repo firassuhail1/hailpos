@@ -181,27 +181,10 @@ class CashierSessionReportService {
   }) async {
     final user = await services.getUser();
 
-    try {
-      final queryParams = {'outlet_id': outletId.toString()};
-      final uri = Uri.parse(
-        '${services.baseUrl}/cashier-sessions/report/$sessionId',
-      ).replace(queryParameters: queryParams);
+    // Helper untuk ambil dari lokal
+    Future<CashierSessionDetail> fetchFromLocal(String reason) async {
+      print("DEBUG: Fetching detail dari lokal karena: $reason");
 
-      final response = await http.get(
-        uri,
-        headers: await services.getAuthHeaders(),
-      );
-
-      if (response.statusCode == 200) {
-        final jsonData = json.decode(response.body);
-        return CashierSessionDetail.fromJson(jsonData['data']);
-      } else {
-        throw Exception('Server Error: ${response.statusCode}');
-      }
-    } catch (e) {
-      print("DEBUG: Fetching detail dari lokal karena: $e");
-
-      // OFFLINE FALLBACK: Cari di Drift
       final query = db.select(
         db.cashierSessionLocal,
       )..where((t) => t.id.equals(sessionId) | t.localId.equals(localId ?? ""));
@@ -212,11 +195,39 @@ class CashierSessionReportService {
         throw Exception('Sesi tidak ditemukan di lokal maupun server.');
       }
 
-      // Gunakan helper mapping yang sudah kita buat sebelumnya
       final mappedJson = await _mapLocalToModelJson(sessionData, user);
-
-      // Kembalikan dalam bentuk model Detail
       return CashierSessionDetail.fromJson(mappedJson);
+    }
+
+    // Cek koneksi internet terlebih dahulu
+    final hasInternet = await InternetConnection().hasInternetAccess;
+    if (!hasInternet) {
+      return fetchFromLocal('Tidak ada koneksi internet');
+    }
+
+    try {
+      final queryParams = {'outlet_id': outletId.toString()};
+      final uri = Uri.parse(
+        '${services.baseUrl}/cashier-sessions/report/$sessionId',
+      ).replace(queryParameters: queryParams);
+
+      final response = await http
+          .get(
+            uri,
+            headers: await services.getAuthHeaders(),
+          )
+          .timeout(const Duration(seconds: 12));
+
+      if (response.statusCode == 200) {
+        final jsonData = json.decode(response.body);
+        return CashierSessionDetail.fromJson(jsonData['data']);
+      } else {
+        // Server error → fallback ke lokal
+        return fetchFromLocal('Server returned ${response.statusCode}');
+      }
+    } catch (e) {
+      // Network error atau timeout → fallback ke lokal
+      return fetchFromLocal(e.toString());
     }
   }
 
@@ -340,13 +351,67 @@ class CashierSessionReportService {
   //   }
   // }
 
+  Future<Map<String, dynamic>> getCurrentSession({int? outletId}) async {
+    final user = await services.getUser();
+
+    try {
+      final queryParams = <String, String>{};
+      if (outletId != null) {
+        queryParams['outlet_id'] = outletId.toString();
+      }
+
+      final uri = Uri.parse(
+        '${services.baseUrl}/cashier-sessions/current',
+      ).replace(queryParameters: queryParams);
+
+      final response = await http
+          .get(uri, headers: await services.getAuthHeaders())
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final body = json.decode(response.body);
+        final current = body['data'];
+
+        if (current == null) {
+          return {'data': null, 'meta': null};
+        }
+
+        return {
+          'data': [current],
+          'meta': body['meta'],
+        };
+      }
+
+      throw Exception('Server returned ${response.statusCode}');
+    } catch (e) {
+      final localOpen =
+          await (db.select(db.cashierSessionLocal)
+                ..where(
+                  (t) => t.status.equals('open') & t.shiftEndTime.isNull(),
+                )
+                ..orderBy([(t) => OrderingTerm.desc(t.shiftStartTime)])
+                ..limit(1))
+              .getSingleOrNull();
+
+      if (localOpen == null) {
+        return {'data': null, 'meta': null};
+      }
+
+      final mapped = await _mapLocalToModelJson(localOpen, user);
+      return {
+        'data': [mapped],
+        'meta': null,
+      };
+    }
+  }
+
   Future<Map<String, dynamic>> getHistory(int page) async {
     final int limit = 20;
     final int offset = (page - 1) * limit;
 
     final user = await services.getUser();
 
-    // 1. Ambil data lokal sesuai pagination agar sinkron dengan API
+    // Ambil lokal berdasarkan page untuk fallback/offline list
     final localSessionsQuery =
         db.select(db.cashierSessionLocal)
           ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
@@ -354,11 +419,17 @@ class CashierSessionReportService {
 
     final localSessions = await localSessionsQuery.get();
 
-    // 2. Cek Koneksi Internet Sesungguhnya secara Proaktif
-    bool hasInternet = await InternetConnection().hasInternetAccess;
+    // Ambil seluruh sesi lokal untuk sumber kebenaran merge (offline-first)
+    final allLocalSessions =
+        await (db.select(db.cashierSessionLocal)
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).get();
 
+    final allLocalMapped = await Future.wait(
+      allLocalSessions.map((e) => _mapLocalToModelJson(e, user)),
+    );
+
+    bool hasInternet = await InternetConnection().hasInternetAccess;
     if (!hasInternet) {
-      // LANGSUNG ke mode offline tanpa menunggu timeout HTTP
       return await _getOfflineResponse(localSessions, user, page, limit);
     }
 
@@ -369,36 +440,88 @@ class CashierSessionReportService {
     try {
       final response = await http
           .get(uri, headers: await services.getAuthHeaders())
-          .timeout(
-            const Duration(seconds: 10),
-          ); // Tambahkan timeout agar tidak menggantung
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final serverResponse = json.decode(response.body);
-        List<dynamic> serverData = serverResponse['data'];
+        final List<dynamic> serverData =
+            (serverResponse['data'] as List?) ?? <dynamic>[];
 
-        // Logika Merging (Opsional: Jika ingin menggabungkan data lokal yang belum tersinkron)
-        Map<String, dynamic> combinedMap = {};
-        for (var s in serverData) {
-          combinedMap['sid_${s['id']}'] = s;
+        // Offline-first merge:
+        // 1) masukkan server dulu
+        // 2) timpa dengan local jika key sesi sama
+        // key prioritas: local_id -> id
+        final Map<String, dynamic> mergedByKey = {};
+
+        String buildKey(dynamic item) {
+          final localId = (item['local_id'] ?? '').toString();
+          if (localId.isNotEmpty) return 'local_$localId';
+          return 'id_${(item['id'] ?? 0).toString()}';
         }
 
-        // Anda bisa menambahkan logika di sini untuk menyelipkan data lokal
-        // yang statusnya 'closed' tapi belum ada di serverData
+        for (final s in serverData) {
+          if (s is Map<String, dynamic>) {
+            mergedByKey[buildKey(s)] = s;
+          }
+        }
 
-        List<dynamic> mergedList = combinedMap.values.toList();
-        mergedList.sort((a, b) => b['created_at'].compareTo(a['created_at']));
+        for (final l in allLocalMapped) {
+          final key = buildKey(l);
+          final serverItem = mergedByKey[key];
+
+          // Jika lokal sudah closed / punya shift_end_time, utamakan lokal
+          // agar tidak stale saat server belum sinkron
+          if (serverItem == null) {
+            mergedByKey[key] = l;
+          } else {
+            final localClosed =
+                (l['status']?.toString().toLowerCase() == 'closed') ||
+                (l['shift_end_time'] != null);
+            if (localClosed) {
+              mergedByKey[key] = l;
+            } else {
+              // selain itu, tetap prioritaskan latest updated_at
+              DateTime? sUpdated;
+              DateTime? lUpdated;
+              try {
+                sUpdated = DateTime.tryParse(
+                  (serverItem['updated_at'] ?? '').toString(),
+                );
+                lUpdated = DateTime.tryParse(
+                  (l['updated_at'] ?? '').toString(),
+                );
+              } catch (_) {}
+              if (lUpdated != null &&
+                  (sUpdated == null || lUpdated.isAfter(sUpdated))) {
+                mergedByKey[key] = l;
+              }
+            }
+          }
+        }
+
+        final mergedList = mergedByKey.values.toList();
+
+        mergedList.sort((a, b) {
+          final aCreated = DateTime.tryParse(
+            (a['created_at'] ?? '').toString(),
+          );
+          final bCreated = DateTime.tryParse(
+            (b['created_at'] ?? '').toString(),
+          );
+          if (aCreated == null && bCreated == null) return 0;
+          if (aCreated == null) return 1;
+          if (bCreated == null) return -1;
+          return bCreated.compareTo(aCreated);
+        });
 
         return {
           'data': mergedList,
           'meta': serverResponse['meta'] ?? serverResponse,
         };
       } else {
-        // API Error (500, dll), balik ke lokal
         return await _getOfflineResponse(localSessions, user, page, limit);
       }
     } catch (e) {
-      // Error jaringan (Timeout, DNS gagal, dll)
       return await _getOfflineResponse(localSessions, user, page, limit);
     }
   }

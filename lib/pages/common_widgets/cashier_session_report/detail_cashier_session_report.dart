@@ -46,11 +46,6 @@ class _CashierSessionReportDetailPageState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<CashierSessionReportController>(
-        context,
-        listen: false,
-      ).loadSessions();
-
       _loadDetail();
     });
   }
@@ -65,11 +60,16 @@ class _CashierSessionReportDetailPageState
       localId: widget.localSessionId,
     );
 
-    setState(() {
-      cashierSession = controller.sessions.firstWhereOrNull(
-        (element) => element.id == widget.sessionId,
-      );
-    });
+    // Jika data berhasil di-load (dari server atau lokal), update state lokal
+    if (controller.selectedSessionDetail != null) {
+      setState(() {
+        cashierSession = controller.sessions.firstWhereOrNull(
+          (element) => element.id == widget.sessionId,
+        );
+      });
+    } else if (!mounted) {
+      return;
+    }
   }
 
   @override
@@ -119,22 +119,29 @@ class _CashierSessionReportDetailPageState
 
           final detail = controller.selectedSessionDetail!;
 
-          return SingleChildScrollView(
-            child: Column(
-              children: [
-                _buildHeaderSection(detail),
-                const SizedBox(height: 16),
-                _buildCashSummarySection(detail),
-                const SizedBox(height: 16),
-                _buildSalesSummarySection(detail),
-                const SizedBox(height: 16),
-                _buildCashMovementsSection(detail),
-                const SizedBox(height: 16),
-                _buildConclusion(detail),
-                if (detail.cashSummary.cashDifference != 0)
-                  _buildAdjustButton(detail),
-                const SizedBox(height: 32),
-              ],
+          return RefreshIndicator(
+            onRefresh: _loadDetail,
+            color: Colors.cyan,
+            backgroundColor: Colors.white,
+            strokeWidth: 3.0,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Column(
+                children: [
+                  _buildHeaderSection(detail),
+                  const SizedBox(height: 16),
+                  _buildCashSummarySection(detail),
+                  const SizedBox(height: 16),
+                  _buildSalesSummarySection(detail),
+                  const SizedBox(height: 16),
+                  _buildCashMovementsSection(detail),
+                  const SizedBox(height: 16),
+                  _buildConclusion(detail),
+                  if (detail.cashSummary.cashDifference != 0)
+                    _buildAdjustButton(detail),
+                  const SizedBox(height: 32),
+                ],
+              ),
             ),
           );
         },
@@ -816,26 +823,157 @@ class _CashierSessionReportDetailPageState
   }
 
   Widget _buildErrorView(CashierSessionReportController controller) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.error_outline, size: 80, color: Colors.red[300]),
-          const SizedBox(height: 16),
-          Padding(
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.75,
+        child: Center(
+          child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Text(
-              "Gagal menghubungkan ke server",
-              style: TextStyle(fontSize: 16, color: Colors.grey[600]),
-              textAlign: TextAlign.center,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Icon container dengan gradient
+                Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      colors: [
+                        Colors.red.shade50,
+                        Colors.orange.shade50,
+                      ],
+                    ),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.red.withOpacity(0.15),
+                        blurRadius: 24,
+                        spreadRadius: 4,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Icon(
+                        Icons.cloud_off_rounded,
+                        size: 56,
+                        color: Colors.red.shade300,
+                      ),
+                      Positioned(
+                        bottom: 20,
+                        right: 20,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.shade400,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                          child: const Icon(
+                            Icons.wifi_off_rounded,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 28),
+
+                // Judul
+                const Text(
+                  'Tidak Ada Koneksi',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1F2937),
+                    letterSpacing: -0.3,
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                // Deskripsi
+                Text(
+                  'Gagal menghubungkan ke server.\nMohon periksa koneksi internet Anda, lalu coba lagi.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.grey[600],
+                    height: 1.6,
+                  ),
+                ),
+
+                const SizedBox(height: 32),
+
+                // Tombol coba lagi
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _loadDetail,
+                    icon: const Icon(Icons.refresh_rounded, size: 20),
+                    label: const Text(
+                      'Coba Lagi',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.cyan[600],
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      elevation: 0,
+                      shadowColor: Colors.transparent,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Tombol gunakan data lokal (jika ada)
+                if (controller.selectedSessionDetail != null)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        // Clear error dan tampilkan data lokal
+                        setState(() {});
+                      },
+                      icon: Icon(
+                        Icons.storage_rounded,
+                        size: 18,
+                        color: Colors.grey[700],
+                      ),
+                      label: Text(
+                        'Gunakan Data Tersimpan',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.grey[700],
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        side: BorderSide(color: Colors.grey[300]!),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: _loadDetail,
-            child: const Text('Coba Lagi'),
-          ),
-        ],
+        ),
       ),
     );
   }

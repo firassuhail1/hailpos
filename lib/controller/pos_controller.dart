@@ -27,8 +27,8 @@ class PosController with ChangeNotifier {
   final MainServices _mainServices = MainServices();
   final CashierSessionServices _arusKasServices = CashierSessionServices();
 
-  // ⭐ Database instance untuk cache
-  final db.AppDatabase _database = db.AppDatabase();
+  // ⭐ Database instance — gunakan singleton localDb agar tidak ada multiple instances
+  final db.AppDatabase _database = db.localDb;
 
   PromotionController? _promotionController;
 

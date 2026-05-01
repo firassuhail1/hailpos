@@ -14,11 +14,16 @@ class CashierSessionReportController extends ChangeNotifier {
   bool _isLoadingMore = false;
   String? _errorMessage;
   bool _isPaginating = false;
+  bool _isRefreshingHistory = false;
+  bool _isOfflineHistoryData = false;
+  String? _paginationErrorMessage;
+  DateTime? _lastHistorySyncAt;
 
   List<CashierSessionItem> _sessions = [];
   PaginationMeta? _paginationMeta;
   CashierSessionDetail? _selectedSessionDetail;
   List<CashierSession> _history = [];
+  CashierSession? _currentSession;
 
   // Filter states
   DateTime? _startDate;
@@ -30,9 +35,14 @@ class CashierSessionReportController extends ChangeNotifier {
 
   // Getters
   List<CashierSession> get history => _history;
+  CashierSession? get currentSession => _currentSession;
   bool get isLoading => _isLoading;
   bool get isLoadingMore => _isLoadingMore;
   bool get isPaginating => _isPaginating;
+  bool get isRefreshingHistory => _isRefreshingHistory;
+  bool get isOfflineHistoryData => _isOfflineHistoryData;
+  String? get paginationErrorMessage => _paginationErrorMessage;
+  DateTime? get lastHistorySyncAt => _lastHistorySyncAt;
   String? get errorMessage => _errorMessage;
   List<CashierSessionItem> get sessions => _sessions;
   PaginationMeta? get paginationMeta => _paginationMeta;
@@ -72,7 +82,6 @@ class CashierSessionReportController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      print('resss');
       final response = await _service.getCashierSessions(
         outletId: _currentOutletId!,
         startDate:
@@ -87,7 +96,6 @@ class CashierSessionReportController extends ChangeNotifier {
         perPage: _perPage,
       );
 
-      print('gaga : $response');
       if (isRefresh) {
         _sessions = response.data;
       } else {
@@ -199,6 +207,8 @@ class CashierSessionReportController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      // Service sudah menangani offline fallback (internet check + lokal DB).
+      // Exception hanya terjadi jika data benar-benar tidak ada di lokal maupun server.
       _selectedSessionDetail = await _service.getCashierSessionDetail(
         sessionId: sessionId,
         outletId: _currentOutletId!,
@@ -206,18 +216,9 @@ class CashierSessionReportController extends ChangeNotifier {
       );
       _errorMessage = null;
     } catch (e) {
-      print(
-        "❌ Error Detail Sesi: $e",
-      ); // Lihat di log console apa error sebenarnya
-
-      // Jika error karena koneksi, tapi data lokal sudah di-handle di service,
-      // seharusnya tidak masuk ke sini sebagai Exception yang mematikan.
-      if (_selectedSessionDetail == null) {
-        _errorMessage = "Gagal memuat data: $e";
-      } else {
-        _errorMessage =
-            null; // Reset error karena data lokal berhasil menggantikan
-      }
+      print("❌ Error Detail Sesi (tidak ada data lokal maupun server): $e");
+      // Error hanya ditampilkan jika benar-benar tidak ada data sama sekali
+      _errorMessage = 'Data sesi tidak ditemukan. Periksa koneksi Anda.';
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -263,33 +264,65 @@ class CashierSessionReportController extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchInitialHistory() async {
-    if (_isLoading) return;
-    _isLoading = true;
-    _history = [];
-    _paginationMeta = null;
-    // _error = null;
+  Future<void> fetchInitialHistory({bool isRefresh = false}) async {
+    if ((_isLoading && !isRefresh) || _isRefreshingHistory) return;
+
+    if (isRefresh) {
+      _isRefreshingHistory = true;
+    } else {
+      _isLoading = true;
+      _history = [];
+      _paginationMeta = null;
+      _errorMessage = null;
+    }
+    _paginationErrorMessage = null;
     notifyListeners();
 
     try {
       final response = await _service.getHistory(1);
 
-      // Parsing Data dan Meta Anda
-      _history =
+      final fetched =
           (response['data'] as List)
               .map(
                 (json) => CashierSession.fromJson(json as Map<String, dynamic>),
               )
               .toList();
 
+      _history = fetched;
       _paginationMeta = PaginationMeta.fromJson(
         response['meta'] as Map<String, dynamic>,
       );
+
+      _isOfflineHistoryData = _detectOfflineHistory(response, fetched);
+      _lastHistorySyncAt = DateTime.now();
+      _errorMessage = null;
     } catch (e) {
-      print(e);
-      // _error = e.toString().replaceFirst('Exception: ', '');
+      if (_history.isEmpty) {
+        _errorMessage = 'Gagal memuat riwayat. Periksa koneksi Anda.';
+      }
     } finally {
       _isLoading = false;
+      _isRefreshingHistory = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> fetchCurrentSession({int? outletId}) async {
+    try {
+      final response = await _service.getCurrentSession(outletId: outletId);
+      final data = response['data'];
+
+      if (data is List && data.isNotEmpty) {
+        _currentSession = CashierSession.fromJson(
+          data.first as Map<String, dynamic>,
+        );
+      } else {
+        _currentSession = null;
+      }
+
+      notifyListeners();
+    } catch (e) {
+      _currentSession = null;
       notifyListeners();
     }
   }
@@ -299,7 +332,7 @@ class CashierSessionReportController extends ChangeNotifier {
     if (_isPaginating || !hasMorePages) return;
 
     _isPaginating = true;
-    // Mengambil current page + 1 dari meta data
+    _paginationErrorMessage = null;
     final nextPage = (_paginationMeta?.currentPage ?? 0) + 1;
     notifyListeners();
 
@@ -314,17 +347,41 @@ class CashierSessionReportController extends ChangeNotifier {
               .toList();
 
       _history.addAll(newSessions);
-      // Update meta data untuk halaman selanjutnya
       _paginationMeta = PaginationMeta.fromJson(
         response['meta'] as Map<String, dynamic>,
       );
+      _isOfflineHistoryData = _detectOfflineHistory(response, _history);
+      _lastHistorySyncAt = DateTime.now();
+      _paginationErrorMessage = null;
     } catch (e) {
-      // Tidak perlu mengurangi page, karena loadMore akan otomatis berhenti jika gagal
-      print('Pagination Error: $e');
+      _paginationErrorMessage =
+          'Koneksi tidak stabil. Data lanjutan belum termuat.';
     } finally {
       _isPaginating = false;
       notifyListeners();
     }
+  }
+
+  Future<void> retryLoadMoreHistory() async {
+    if (_isPaginating || !hasMorePages) return;
+    await loadMoreHistory();
+  }
+
+  bool _detectOfflineHistory(
+    Map<String, dynamic> response,
+    List<CashierSession> data,
+  ) {
+    final source = (response['source'] ?? '').toString().toLowerCase();
+    if (source == 'local' || source == 'offline') return true;
+
+    final meta = response['meta'];
+    if (meta is Map<String, dynamic>) {
+      final total = meta['total'];
+      if (total is int && total > data.length && data.isNotEmpty) {
+        return false;
+      }
+    }
+    return false;
   }
 
   /// Clear selected session detail

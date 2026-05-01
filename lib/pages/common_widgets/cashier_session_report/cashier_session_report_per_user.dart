@@ -38,11 +38,13 @@ class _CashierSessionReportPerUserState
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<CashierSessionReportController>(
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final controller = Provider.of<CashierSessionReportController>(
         context,
         listen: false,
-      ).fetchInitialHistory();
+      );
+      await controller.fetchCurrentSession();
+      await controller.fetchInitialHistory();
     });
 
     _scrollController.addListener(_onScroll);
@@ -90,33 +92,34 @@ class _CashierSessionReportPerUserState
       );
     }
 
-    // Cari shift yang aktif (shiftEndTime == null)
-    final activeShift = controller.history.firstWhere(
-      (session) => session.shiftEndTime == null,
-      orElse:
-          () => CashierSession(
-            id: 0,
-            shiftStartTime: DateTime.now(),
-            startingCashAmount: 0,
-            status: 'open',
-            user: User(
-              id: 1,
-              role: 'cashier',
-              name: "kasir",
-              status: 'kasir',
-              paymentDay: 2,
-              createdAt: DateTime.now(),
-              updatedAt: DateTime.now(),
-            ),
-            updatedAt: DateTime.now(),
+    // Gunakan current session lightweight endpoint
+    final activeShift =
+        controller.currentSession ??
+        CashierSession(
+          id: 0,
+          shiftStartTime: DateTime.now(),
+          startingCashAmount: 0,
+          status: 'open',
+          user: User(
+            id: 1,
+            role: 'cashier',
+            name: "kasir",
+            status: 'kasir',
+            paymentDay: 2,
             createdAt: DateTime.now(),
+            updatedAt: DateTime.now(),
           ),
-    );
+          updatedAt: DateTime.now(),
+          createdAt: DateTime.now(),
+        );
 
     // Jika tidak ada shift aktif
     if (activeShift.id == 0) {
       return RefreshIndicator(
-        onRefresh: controller.fetchInitialHistory,
+        onRefresh: () async {
+          await controller.fetchCurrentSession();
+          await controller.fetchInitialHistory();
+        },
         color: Colors.cyan,
         backgroundColor: Colors.white,
         strokeWidth: 3.0,
@@ -170,7 +173,10 @@ class _CashierSessionReportPerUserState
 
     // Tampilkan detail shift aktif
     return RefreshIndicator(
-      onRefresh: controller.fetchInitialHistory,
+      onRefresh: () async {
+        await controller.fetchCurrentSession();
+        await controller.fetchInitialHistory();
+      },
       color: Colors.cyan,
       backgroundColor: Colors.white,
       strokeWidth: 3.0,
@@ -759,6 +765,89 @@ class _CashierSessionReportPerUserState
     );
   }
 
+  Widget _buildHistoryStatusBanner(CashierSessionReportController controller) {
+    final syncText =
+        controller.lastHistorySyncAt != null
+            ? DateFormat(
+              'dd MMM yyyy HH:mm',
+              'id_ID',
+            ).format(controller.lastHistorySyncAt!)
+            : '-';
+
+    final isOffline = controller.isOfflineHistoryData;
+    final color = isOffline ? Colors.orange : Colors.green;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isOffline ? Icons.wifi_off_rounded : Icons.cloud_done_rounded,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              isOffline
+                  ? 'Menampilkan data lokal • Sinkron terakhir: $syncText'
+                  : 'Data tersinkron • Update terakhir: $syncText',
+              style: TextStyle(
+                fontSize: 12,
+                color: color.withOpacity(0.95),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaginationErrorFooter(
+    CashierSessionReportController controller,
+  ) {
+    final msg =
+        controller.paginationErrorMessage ??
+        'Koneksi tidak stabil. Data lanjutan belum termuat.';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.orange[50],
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.orange[200]!),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline_rounded, color: Colors.orange[700], size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              msg,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.orange[800],
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: controller.retryLoadMoreHistory,
+            child: const Text('Coba Lagi'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHistoryTab(CashierSessionReportController controller) {
     if (controller.isLoading && controller.history.isEmpty) {
       return Center(
@@ -812,7 +901,8 @@ class _CashierSessionReportPerUserState
               ),
               const SizedBox(height: 24),
               ElevatedButton.icon(
-                onPressed: controller.fetchInitialHistory,
+                onPressed:
+                    () => controller.fetchInitialHistory(isRefresh: true),
                 icon: const Icon(Icons.refresh_rounded),
                 label: const Text(
                   'Coba Lagi',
@@ -838,7 +928,7 @@ class _CashierSessionReportPerUserState
 
     if (controller.history.isEmpty) {
       return RefreshIndicator(
-        onRefresh: controller.fetchInitialHistory,
+        onRefresh: () => controller.fetchInitialHistory(isRefresh: true),
         color: Colors.cyan,
         backgroundColor: Colors.white,
         strokeWidth: 3.0,
@@ -876,9 +966,20 @@ class _CashierSessionReportPerUserState
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Riwayat sesi kasir Anda\nakan muncul di sini',
+                      'Belum ada data riwayat pada perangkat ini.\nJika perangkat baru atau koneksi buruk, coba sinkronkan kembali.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.grey[600], height: 1.5),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed:
+                          () => controller.fetchInitialHistory(isRefresh: true),
+                      icon: const Icon(Icons.sync_rounded),
+                      label: const Text('Coba Sinkronkan'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.cyan[600],
+                        foregroundColor: Colors.white,
+                      ),
                     ),
                   ],
                 ),
@@ -889,45 +990,113 @@ class _CashierSessionReportPerUserState
       );
     }
 
+    // Hitung jumlah item untuk sliver list
+    final baseLength = controller.history.length;
+    final hasLoadMore = controller.hasMorePages;
+    final isPaginating = controller.isPaginating;
+    final hasPaginationError = controller.paginationErrorMessage != null;
+
+    // Extra slots: loading | error | load-more button | end-spacer
+    int extraCount = 1; // selalu ada end-spacer
+    if (isPaginating) extraCount++;
+    if (hasPaginationError) extraCount++;
+    if (hasLoadMore && !isPaginating && !hasPaginationError) extraCount++;
+
+    final totalCount = baseLength + extraCount;
+
     return RefreshIndicator(
-      onRefresh: controller.fetchInitialHistory,
+      onRefresh: () => controller.fetchInitialHistory(isRefresh: true),
       color: Colors.cyan,
       backgroundColor: Colors.white,
       strokeWidth: 3.0,
-      child: ListView.builder(
+      child: CustomScrollView(
         controller: _scrollController,
-        padding: const EdgeInsets.all(16),
-        itemCount:
-            controller.history.length + (controller.isPaginating ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (index == controller.history.length && controller.isPaginating) {
-            return Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Center(
-                child: Column(
-                  children: [
-                    SizedBox(
-                      height: 24,
-                      width: 24,
-                      child: CircularProgressIndicator(
-                        color: Colors.cyan[600],
-                        strokeWidth: 3,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Memuat lebih banyak...',
-                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          // Banner status online/offline
+          SliverToBoxAdapter(
+            child: _buildHistoryStatusBanner(controller),
+          ),
 
-          final session = controller.history[index];
-          return _buildHistoryItem(session);
-        },
+          // List history items + footer
+          SliverPadding(
+            padding: const EdgeInsets.all(16),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  // Render session items
+                  if (index < baseLength) {
+                    return _buildHistoryItem(controller.history[index]);
+                  }
+
+                  final extraIndex = index - baseLength;
+
+                  // Slot pertama extra: loading indicator saat paginating
+                  if (isPaginating && extraIndex == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16.0),
+                      child: Center(
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: 24,
+                              width: 24,
+                              child: CircularProgressIndicator(
+                                color: Colors.cyan[600],
+                                strokeWidth: 3,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Memuat lebih banyak...',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+
+                  // Slot error pagination
+                  if (hasPaginationError) {
+                    final errorSlotIndex = isPaginating ? 1 : 0;
+                    if (extraIndex == errorSlotIndex) {
+                      return _buildPaginationErrorFooter(controller);
+                    }
+                  }
+
+                  // Slot load more button
+                  if (hasLoadMore && !isPaginating && !hasPaginationError && extraIndex == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: OutlinedButton.icon(
+                        onPressed: controller.loadMoreHistory,
+                        icon: const Icon(Icons.expand_more_rounded),
+                        label: const Text('Muat Data Lebih Lama'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.cyan[700],
+                          side: BorderSide(color: Colors.cyan[200]!),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          minimumSize: const Size(double.infinity, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
+                  // End spacer
+                  return const SizedBox(height: 24);
+                },
+                childCount: totalCount,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
