@@ -6,11 +6,14 @@ import 'package:pos/database/local_database.dart';
 import 'package:pos/main.dart';
 import 'package:pos/models/Outlet.dart';
 import 'package:pos/services/services.dart';
+import 'package:pos/services/cashier_session_services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 class SyncServices {
   final MainServices services = MainServices();
   final db = localDb;
+  final storage = FlutterSecureStorage();
 
   // Letakkan di level class ArusKasServices atau SyncService
   bool _isSyncing = false;
@@ -41,6 +44,13 @@ class SyncServices {
 
       if (queue.isEmpty) {
         print("📭 Antrean kosong.");
+
+        // CEK DANPULL ACTIVE SESSION SAAT INTERNET NYALA
+        await _checkAndPullActiveSession();
+
+        // ✅ TAMBAHAN: Validasi status sesi yang sudah ada di lokal
+        await _validateActiveSessionStatus();
+
         _isSyncing = false;
         return;
       }
@@ -164,6 +174,16 @@ class SyncServices {
     }
   }
 
+  /// Wrapper yang memanggil validasi dari CashierSessionServices
+  Future<void> _validateActiveSessionStatus() async {
+    try {
+      final cashierService = CashierSessionServices();
+      await cashierService.validateLocalSessionStatus();
+    } catch (e) {
+      print('Error saat _validateActiveSessionStatus: $e');
+    }
+  }
+
   // // Fungsi pembantu agar kode lebih rapi
   // Future<void> _updateLocalSessionStatus(String body) async {
   //   try {
@@ -270,6 +290,144 @@ class SyncServices {
       print(
         "⚠️ Logo gagal diunduh (Timeout/Error), tapi data outlet tetap tersimpan.",
       );
+    }
+  }
+
+  /// Cek dan pull sesi aktif dari server saat internet nyala
+  /// Untuk handle tablet replacement saat shift terbuka
+  Future<void> _checkAndPullActiveSession() async {
+    print('masuk ke pull');
+    try {
+      final userJson = await storage.read(key: '_user');
+      final outletJson = await storage.read(key: '_outlet');
+
+      if (userJson == null || outletJson == null) return;
+
+      final user = jsonDecode(userJson);
+      final outlet = jsonDecode(outletJson);
+      final userId = user['id'] as int?;
+      final outletId = outlet['id'] as int?;
+      if (userId == null || outletId == null) return;
+
+      // ==================== LAPIS 1 ====================
+      // Ada sesi open di lokal
+      final activeSession = await db.getActiveSession();
+      if (activeSession != null) {
+        if (activeSession.serverId == null) {
+          print('⚠️ Sesi open tapi serverId null, tidak bisa sync transaksi.');
+          return;
+        }
+
+        // ✅ Ambil transaksi lokal terakhir berdasarkan id server (bukan drift id)
+        final lastLocalTrx =
+            await (db.select(db.transactionsLocal)
+                  ..where(
+                    (t) => t.cashierSessionLocalId.equals(
+                      activeSession.localId ?? '',
+                    ),
+                  )
+                  ..orderBy([
+                    (t) =>
+                        OrderingTerm(expression: t.id, mode: OrderingMode.desc),
+                  ])
+                  ..limit(1))
+                .getSingleOrNull();
+
+        // Ambil server id dari transaksi lokal terakhir
+        // id di transactionsLocal adalah server id (karena kita insert dengan Value(t['id']))
+        final lastLocalTrxServerId = lastLocalTrx?.id ?? 0;
+
+        print(
+          '🔍 Sesi open, cek transaksi baru setelah server id: $lastLocalTrxServerId',
+        );
+
+        final cashierService = CashierSessionServices();
+        await cashierService.pullNewTransactions(
+          serverId: activeSession.serverId!,
+          localId: activeSession.localId,
+          afterTransactionId: lastLocalTrxServerId,
+        );
+        return;
+      }
+
+      // ==================== LAPIS 2 ====================
+      // Cek sesi synced terakhir (apapun statusnya)
+      final lastSyncedSession =
+          await (db.select(db.cashierSessionLocal)
+                ..where((t) => t.isSynced.equals(true))
+                ..orderBy([
+                  (t) =>
+                      OrderingTerm(expression: t.id, mode: OrderingMode.desc),
+                ])
+                ..limit(1))
+              .getSingleOrNull();
+
+      if (lastSyncedSession != null) {
+        if (lastSyncedSession.status == 'closed') {
+          // Cek apakah transaksinya sudah ada
+          final transactions =
+              await (db.select(db.transactionsLocal)..where(
+                (t) => t.cashierSessionLocalId.equals(
+                  lastSyncedSession.localId ?? '',
+                ),
+              )).get();
+
+          if (transactions.isNotEmpty) {
+            print(
+              '⏭️ Sesi closed dan transaksi sudah ada (${transactions.length}), skip pull.',
+            );
+            return;
+          }
+
+          // Transaksi belum ada → pull relasi
+          if (lastSyncedSession.serverId == null) {
+            print('⚠️ serverId null, tidak bisa pull closed session.');
+            return;
+          }
+
+          print('🔄 Sesi closed tapi transaksi belum ada, pull relasi...');
+          final cashierService = CashierSessionServices();
+          await cashierService.pullSessionRelations(
+            lastSyncedSession.serverId!,
+            lastSyncedSession.localId,
+          );
+          return;
+        }
+
+        print(
+          '⏭️ Sudah ada sesi synced (status: ${lastSyncedSession.status}), skip pull.',
+        );
+        return;
+      }
+
+      // ==================== LAPIS 3 ====================
+      // Belum ada sesi sama sekali → HP baru, pull dari server
+      print('📲 HP baru/sesi kosong, mencoba pull sesi aktif dari server...');
+      final cashierService = CashierSessionServices();
+      final activeServerSession = await cashierService
+          .pullActiveSessionFromServer(userId, outletId);
+
+      if (activeServerSession != null) {
+        print('✅ Sesi aktif berhasil diambil: ${activeServerSession.localId}');
+
+        final savedSession =
+            await (db.select(db.cashierSessionLocal)..where(
+              (t) => t.localId.equals(activeServerSession.localId ?? ''),
+            )).getSingleOrNull();
+
+        if (savedSession?.serverId != null) {
+          print('🔄 Langsung pull transaksi untuk sesi baru diambil...');
+          await cashierService.pullSessionRelations(
+            savedSession!.serverId!,
+            savedSession.localId,
+          );
+        }
+      } else {
+        print('ℹ️ Tidak ada sesi aktif di server untuk user ini.');
+      }
+    } catch (e, stackTrace) {
+      print('Error saat pull sesi aktif: $e');
+      print('$stackTrace');
     }
   }
 }

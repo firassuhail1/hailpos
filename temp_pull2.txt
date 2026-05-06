@@ -1,0 +1,47 @@
+﻿          // === PULL TRANSAKSI DARI SERVER ===
+          final List<dynamic>? transactionsJson = sessionData['transactions'];
+          if (transactionsJson != null) {
+            for (var t in transactionsJson) {
+              await db.into(db.transactionsLocal).insert(
+                TransactionsLocalCompanion.insert(
+                  transactionCode: t['transaction_code'] ?? '',
+                  serverId: Value(t['id']),
+                  cashierSessionLocalId: Value(sessionData['local_id'] ?? ''),
+                  outletId: sessionData['outlet_id'],
+                  userId: sessionData['user_id'],
+                  orderType: t['order_type'] ?? 'dine_in',
+                  status: t['status'] ?? 'paid',
+                  paymentMethod: t['payment_method'] ?? 'cash',
+                  subtotal: double.tryParse(t['subtotal']?.toString() ?? '0') ?? 0,
+                  taxAmount: double.tryParse(t['tax_amount']?.toString() ?? '0') ?? 0,
+                  discountAmount: double.tryParse(t['discount_amount']?.toString() ?? '0') ?? 0,
+                  totalAmount: double.tryParse(t['total_amount']?.toString() ?? '0') ?? 0,
+                  cashAmount: double.tryParse(t['cash_amount']?.toString() ?? '0') ?? 0,
+                  changeAmount: double.tryParse(t['change_amount']?.toString() ?? '0') ?? 0,
+                  createdAt: DateTime.parse(t['created_at']),
+                  updatedAt: DateTime.parse(t['updated_at']),
+                  isSynced: const Value(true),
+                ),
+              );
+              
+            }
+          }
+
+          // === PULL CASH MOVEMENTS ===
+          final List<dynamic>? cmJson = sessionData['cash_movement'];
+          if (cmJson != null) {
+            for (var cm in cmJson) {
+              await db.into(db.cashMovementsLocal).insert(
+                CashMovementsLocalCompanion.insert(
+                  cashierSessionLocalId: Value(sessionData['local_id'] ?? ''),
+                  outletId: sessionData['outlet_id'],
+                  userId: sessionData['user_id'],
+                  type: cm['type'] ?? 'initial_deposit',
+                  amount: double.tryParse(cm['amount']?.toString() ?? '0') ?? 0,
+                  description: cm['description'] ?? '',
+                  createdAt: DateTime.now(),
+                  isSynced: const Value(true),
+                ),
+              );
+            }
+          }

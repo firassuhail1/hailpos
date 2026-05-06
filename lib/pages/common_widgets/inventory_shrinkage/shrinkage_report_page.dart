@@ -165,11 +165,13 @@ class _ShrinkageReportPageState extends State<ShrinkageReportPage> {
   }
 
   Future<void> _selectEndDate() async {
+    final now = DateTime.now();
+
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: endDate,
+      initialDate: endDate.isAfter(now) ? now : endDate, // ✅ clamp ke now
       firstDate: startDate,
-      lastDate: DateTime.now(),
+      lastDate: now,
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(

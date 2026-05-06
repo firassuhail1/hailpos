@@ -140,11 +140,13 @@ class _InventoryShrinkageListPageState
   }
 
   Future<void> _selectEndDate() async {
+    final now = DateTime.now();
+
     final picked = await showDatePicker(
       context: context,
-      initialDate: endDate,
+      initialDate: endDate.isAfter(now) ? now : endDate, // ✅ clamp ke now
       firstDate: startDate,
-      lastDate: DateTime.now(),
+      lastDate: now,
       builder:
           (context, child) => Theme(
             data: Theme.of(context).copyWith(

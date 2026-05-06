@@ -1576,11 +1576,17 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
           const SizedBox(height: 16),
           InkWell(
             onTap: () async {
+              final now = DateTime.now();
+              final initialDate =
+                  _startDate != null && _startDate!.isBefore(now)
+                      ? now
+                      : (_startDate ?? now);
+
               final date = await showDatePicker(
                 context: context,
-                initialDate: _startDate ?? DateTime.now(),
-                firstDate: DateTime.now(),
-                lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
+                initialDate: initialDate, // ✅ sudah di-clamp
+                firstDate: now,
+                lastDate: now.add(const Duration(days: 365 * 3)),
                 builder: (context, child) {
                   return Theme(
                     data: Theme.of(context).copyWith(
@@ -1644,11 +1650,22 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
           const SizedBox(height: 12),
           InkWell(
             onTap: () async {
+              final now = DateTime.now();
+              final firstDate =
+                  _startDate != null && _startDate!.isBefore(now)
+                      ? now
+                      : (_startDate ?? now);
+
+              final initialDate =
+                  _endDate != null && _endDate!.isBefore(firstDate)
+                      ? firstDate
+                      : (_endDate ?? firstDate);
+
               final date = await showDatePicker(
                 context: context,
-                initialDate: _endDate ?? (_startDate ?? DateTime.now()),
-                firstDate: _startDate ?? DateTime.now(),
-                lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
+                initialDate: initialDate, // ✅ sudah di-clamp
+                firstDate: firstDate, // ✅ sudah di-clamp
+                lastDate: now.add(const Duration(days: 365 * 3)),
                 builder: (context, child) {
                   return Theme(
                     data: Theme.of(context).copyWith(

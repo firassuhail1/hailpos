@@ -2,13 +2,11 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:pos/services/auth_services.dart';
-import 'package:pos/utils/secure_storage.dart'; // Import yang baru
+import 'package:pos/utils/secure_storage.dart';
 import 'package:pos/utils/platform_helper.dart';
 
 class AuthController extends ChangeNotifier {
   final AuthServices _authServices = AuthServices();
-  // Hapus FlutterSecureStorage, ganti dengan SecureStorage dari utils
-  // final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   bool _isLoading = false;
   bool _isPasswordVisible = false;
@@ -43,7 +41,6 @@ class AuthController extends ChangeNotifier {
           outlet: result['outlet'],
         );
 
-        // Simpan login time untuk web (untuk tracking expiry)
         if (PlatformHelper.isWeb) {
           await storage.write(
             key: '_login_time',
@@ -51,7 +48,6 @@ class AuthController extends ChangeNotifier {
           );
         }
 
-        // Debug print
         await _printStoredCredentials();
       }
 
@@ -99,21 +95,18 @@ class AuthController extends ChangeNotifier {
     return token != null && token.isNotEmpty;
   }
 
-  /// Method untuk handle token expired (dipanggil dari API interceptor)
   Future<void> handleTokenExpired() async {
     print('Token expired, logging out...');
     await logout();
   }
 
   Future<void> logout() async {
-    // Panggil logout API jika perlu
     try {
       await _authServices.logout();
     } catch (e) {
       print('Error during logout API call: $e');
     }
 
-    // Hapus semua data lokal
     await storage.delete(key: '_token');
     await storage.delete(key: '_user');
     await storage.delete(key: '_tenant');

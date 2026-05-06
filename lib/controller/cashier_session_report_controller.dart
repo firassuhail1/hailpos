@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:pos/models/CashierSession.dart';
@@ -54,13 +56,19 @@ class CashierSessionReportController extends ChangeNotifier {
   bool get hasMorePages =>
       _paginationMeta != null && _currentPage < _paginationMeta!.lastPage;
 
+  // Tambahkan di level class controller
+  int _loadSessionsVersion = 0; // ← token untuk cancel request lama
+
+  // ✅ Debounce 300ms + version token
+  Timer? _debounceTimer;
+
   /// Initialize with outlet ID
   void setOutletId(int outletId) {
     _currentOutletId = outletId;
   }
 
   /// Load cashier sessions with current filter
-  Future<void> loadSessions({bool isRefresh = true}) async {
+  Future<void> loadSessions({bool isRefresh = true, int? version}) async {
     if (_currentOutletId == null) {
       final outlet = await MainServices().getOutlet();
       _currentOutletId = outlet?.id;
@@ -96,6 +104,14 @@ class CashierSessionReportController extends ChangeNotifier {
         perPage: _perPage,
       );
 
+      // ✅ Cek versi — buang hasil jika sudah ada request lebih baru
+      if (version != null && version != _loadSessionsVersion) {
+        print(
+          'DEBUG: Discard result version $version, current: $_loadSessionsVersion',
+        );
+        return;
+      }
+
       if (isRefresh) {
         _sessions = response.data;
       } else {
@@ -105,22 +121,30 @@ class CashierSessionReportController extends ChangeNotifier {
       _paginationMeta = response.pagination;
       _errorMessage = null;
     } catch (e) {
-      // Hanya tampilkan error jika memang benar-benar tidak ada data sama sekali
+      // ✅ Cek versi juga di catch
+      if (version != null && version != _loadSessionsVersion) {
+        print(
+          'DEBUG: Discard error version $version, current: $_loadSessionsVersion',
+        );
+        return;
+      }
+
       print('ui : $e');
       if (_sessions.isEmpty) {
         _errorMessage = e.toString().replaceAll('Exception: ', '');
       }
     } finally {
-      _isLoading = false;
-      _isLoadingMore = false;
-      notifyListeners();
+      // ✅ Hanya update state jika versi masih relevan
+      if (version == null || version == _loadSessionsVersion) {
+        _isLoading = false;
+        _isLoadingMore = false;
+        notifyListeners();
+      }
     }
   }
 
-  /// Load more sessions (pagination)
   Future<void> loadMoreSessions() async {
     if (!hasMorePages || _isLoadingMore) return;
-
     _currentPage++;
     await loadSessions(isRefresh: false);
   }
@@ -130,58 +154,70 @@ class CashierSessionReportController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Set filter to today
   Future<void> setFilterToday() async {
     _filterType = 'today';
     final now = DateTime.now();
     _startDate = DateTime(now.year, now.month, now.day);
     _endDate = DateTime(now.year, now.month, now.day);
-    await loadSessions(isRefresh: true);
+    notifyListeners(); // ← update UI chip dulu biar responsif
+    await _debouncedLoadSessions();
   }
 
-  /// Set filter to this week
   Future<void> setFilterThisWeek() async {
     _filterType = 'week';
     final now = DateTime.now();
     final weekday = now.weekday;
-
-    // Monday as start of week
     _startDate = now.subtract(Duration(days: weekday - 1));
     _startDate = DateTime(_startDate!.year, _startDate!.month, _startDate!.day);
-
-    // Sunday as end of week
     _endDate = _startDate!.add(const Duration(days: 6));
     _endDate = DateTime(_endDate!.year, _endDate!.month, _endDate!.day);
-
-    await loadSessions(isRefresh: true);
+    notifyListeners();
+    await _debouncedLoadSessions();
   }
 
-  /// Set filter to this month
   Future<void> setFilterThisMonth() async {
     _filterType = 'month';
     final now = DateTime.now();
     _startDate = DateTime(now.year, now.month, 1);
-
-    // Last day of month
     _endDate = DateTime(now.year, now.month + 1, 0);
-
-    await loadSessions(isRefresh: true);
+    notifyListeners();
+    await _debouncedLoadSessions();
   }
 
-  /// Set custom date range filter
   Future<void> setCustomFilter(DateTime startDate, DateTime endDate) async {
     _filterType = 'custom';
     _startDate = DateTime(startDate.year, startDate.month, startDate.day);
     _endDate = DateTime(endDate.year, endDate.month, endDate.day);
-    await loadSessions(isRefresh: true);
+    notifyListeners();
+    await _debouncedLoadSessions();
   }
 
-  /// Clear filter
   Future<void> clearFilter() async {
     _filterType = 'today';
     _startDate = null;
     _endDate = null;
-    await loadSessions(isRefresh: true);
+    notifyListeners();
+    await _debouncedLoadSessions();
+  }
+
+  Future<void> _debouncedLoadSessions() async {
+    _debounceTimer?.cancel();
+
+    final completer = Completer<void>();
+
+    _debounceTimer = Timer(const Duration(milliseconds: 300), () async {
+      // Ambil versi saat ini sebelum request dimulai
+      _loadSessionsVersion++;
+      final currentVersion = _loadSessionsVersion;
+
+      print('DEBUG: Start load version $currentVersion, filter: $_filterType');
+
+      await loadSessions(isRefresh: true, version: currentVersion);
+
+      completer.complete();
+    });
+
+    return completer.future;
   }
 
   /// Refresh data
@@ -215,8 +251,11 @@ class CashierSessionReportController extends ChangeNotifier {
         localId: localId,
       );
       _errorMessage = null;
-    } catch (e) {
+    } catch (e, stackTrace) {
       print("❌ Error Detail Sesi (tidak ada data lokal maupun server): $e");
+      print(
+        "❌ Error Detail Sesi (tidak ada data lokal maupun server): $stackTrace",
+      );
       // Error hanya ditampilkan jika benar-benar tidak ada data sama sekali
       _errorMessage = 'Data sesi tidak ditemukan. Periksa koneksi Anda.';
     } finally {

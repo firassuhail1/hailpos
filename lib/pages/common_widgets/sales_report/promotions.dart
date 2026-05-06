@@ -1448,11 +1448,16 @@ class _FilterDialogState extends State<FilterDialog> {
               const SizedBox(height: 8),
               InkWell(
                 onTap: () async {
+                  final now = DateTime.now();
+
                   final date = await showDatePicker(
                     context: context,
-                    initialDate: _startDate ?? DateTime.now(),
+                    initialDate:
+                        _startDate != null && _startDate!.isAfter(now)
+                            ? now
+                            : (_startDate ?? now), // ✅ clamp ke now
                     firstDate: DateTime(2020),
-                    lastDate: DateTime.now(),
+                    lastDate: now,
                   );
                   if (date != null) {
                     setState(() => _startDate = date);
@@ -1491,11 +1496,16 @@ class _FilterDialogState extends State<FilterDialog> {
               const SizedBox(height: 8),
               InkWell(
                 onTap: () async {
+                  final now = DateTime.now();
+
                   final date = await showDatePicker(
                     context: context,
-                    initialDate: _endDate ?? DateTime.now(),
+                    initialDate:
+                        _endDate != null && _endDate!.isAfter(now)
+                            ? now
+                            : (_endDate ?? now), // ✅ clamp ke now
                     firstDate: _startDate ?? DateTime(2020),
-                    lastDate: DateTime.now(),
+                    lastDate: now,
                   );
                   if (date != null) {
                     setState(() => _endDate = date);

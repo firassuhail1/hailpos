@@ -1030,16 +1030,26 @@ class _CashierSessionReportPageState extends State<CashierSessionReportPage> {
   Future<void> _showCustomDatePicker(
     CashierSessionReportController controller,
   ) async {
+    final now = DateTime(
+      DateTime.now().year,
+      DateTime.now().month,
+      DateTime.now().day,
+    );
+
+    // ✅ Clamp agar tidak melebihi hari ini
+    DateTime? initialStart = controller.startDate;
+    DateTime? initialEnd = controller.endDate;
+
+    if (initialEnd != null && initialEnd.isAfter(now)) initialEnd = now;
+    if (initialStart != null && initialStart.isAfter(now)) initialStart = now;
+
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      lastDate: now,
       initialDateRange:
-          controller.startDate != null && controller.endDate != null
-              ? DateTimeRange(
-                start: controller.startDate!,
-                end: controller.endDate!,
-              )
+          initialStart != null && initialEnd != null
+              ? DateTimeRange(start: initialStart, end: initialEnd)
               : null,
       builder: (context, child) {
         return Theme(

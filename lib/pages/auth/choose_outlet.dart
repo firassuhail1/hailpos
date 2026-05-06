@@ -123,6 +123,9 @@ class _ChooseOutletPageState extends State<ChooseOutletPage> {
 
     SyncServices().syncOutletLogoToLocal(outlet);
 
+    // Tidak di-await agar tidak delay navigasi
+    SyncServices().processPendingRequests();
+
     if (user.role == "manager") {
       // Navigasi ke halaman dashboard staf
       Navigator.of(context).pushReplacement(

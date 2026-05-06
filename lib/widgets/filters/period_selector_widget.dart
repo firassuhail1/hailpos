@@ -581,9 +581,23 @@ class _DatePickerField extends StatelessWidget {
   }
 
   Future<void> _selectDate(BuildContext context) async {
+    // Clamp initialDate agar tidak melebihi lastDate maupun kurang dari firstDate
+    final clampedInitial =
+        selectedDate != null
+            ? (selectedDate!.isAfter(lastDate)
+                ? lastDate
+                : (selectedDate!.isBefore(firstDate)
+                    ? firstDate
+                    : selectedDate!))
+            : (DateTime.now().isAfter(lastDate)
+                ? lastDate
+                : (DateTime.now().isBefore(firstDate)
+                    ? firstDate
+                    : DateTime.now()));
+
     final picked = await showDatePicker(
       context: context,
-      initialDate: selectedDate ?? DateTime.now(), // ✅ Gunakan DateTime.now()
+      initialDate: clampedInitial, // ✅ sudah di-clamp
       firstDate: firstDate,
       lastDate: lastDate,
       builder: (context, child) {

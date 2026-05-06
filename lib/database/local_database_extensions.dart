@@ -20,6 +20,7 @@ extension AppDatabaseExtensions on AppDatabase {
       // Query semua produk
       final productList = await select(products).get();
 
+      // Ambil semua variants dan inventories dulu
       final variantsList = await select(productVariantLocal).get();
 
       // Query category
@@ -76,8 +77,9 @@ extension AppDatabaseExtensions on AppDatabase {
           outlet?.id,
         );
       }).toList();
-    } catch (e) {
+    } catch (e, stackTrace) {
       print('⚠️ Error loading cachedd products: $e');
+      print('⚠️ Error loading cachedd products: $stackTrace');
       return [];
     }
   }
@@ -118,9 +120,13 @@ extension AppDatabaseExtensions on AppDatabase {
         variants.map((variant) {
           // 1. Cari semua inventory yang terkait dengan varian ini
           final matchingInventories =
-              inventoriesModel
-                  .where((inv) => inv.variantId == variant.id)
-                  .toList();
+              inventoriesModel.where((inv) {
+                if (inv.variantId != null) {
+                  return inv.variantId == variant.id;
+                }
+                // Data lama/corrupt: fallback ke productId
+                return inv.productId == variant.productId;
+              }).toList();
 
           // 2. Ambil satu inventory utama (misal: index pertama) jika dibutuhkan untuk field 'inventory'
           // Jika field 'inventory' di model Anda tidak nullable, pastikan ada fallback-nya
@@ -232,7 +238,7 @@ extension AppDatabaseExtensions on AppDatabase {
             mode: InsertMode.insertOrReplace,
           );
 
-          print('save categgory name : ${product.category?.name}');
+          // print('save categgory name : ${product.category?.name}');
 
           await into(categoryLocal).insert(
             CategoryLocalCompanion.insert(
@@ -314,6 +320,7 @@ extension AppDatabaseExtensions on AppDatabase {
       // Get inventories dan batches untuk products yang ketemu
       final productIds = productList.map((p) => p.id).toList();
 
+      // Ambil semua variants dan inventories dulu
       final variantsList = await select(productVariantLocal).get();
 
       // Query category
@@ -329,6 +336,10 @@ extension AppDatabaseExtensions on AppDatabase {
 
       // Convert ke model
       return productList.map((productData) {
+        // ✅ Filter variants by productId (sama seperti inventories)
+        final productVariantsList =
+            variantsList.where((v) => v.productId == productData.id).toList();
+
         final productInventoriesList =
             inventoriesList
                 .where((inv) => inv.productId == productData.id)
@@ -358,7 +369,7 @@ extension AppDatabaseExtensions on AppDatabase {
         return _convertToProductModel(
           productData,
           myCategoryModel ?? null,
-          variantsList,
+          productVariantsList,
           productInventoriesList,
           productBatchesList,
           outlet?.id,

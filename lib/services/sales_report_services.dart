@@ -494,11 +494,30 @@ class SalesReportService {
     if (outlet_id == null) throw Exception('Outlet data not found');
 
     try {
+      // ✅ Ambil serverId dari lokal sebelum hit server
+      int? serverSessionId = cashierSessionId;
+
+      if (cashierSessionLocalId != null && cashierSessionLocalId.isNotEmpty) {
+        final localSession =
+            await (db.select(db.cashierSessionLocal)..where(
+              (t) => t.localId.equals(cashierSessionLocalId),
+            )).getSingleOrNull();
+
+        print('DEBUG localSession serverId: ${localSession?.serverId}');
+
+        if (localSession?.serverId != null) {
+          serverSessionId = localSession!.serverId;
+        } else {
+          // Tidak punya serverId → langsung fallback ke lokal
+          throw SocketException('Tidak ada serverId, gunakan data lokal');
+        }
+      }
+
       final queryParams = {
         'outlet_id': outlet_id.toString(),
         if (user != null) 'user_id': user.id.toString(),
         if (cashierSessionId != null)
-          'cashier_session_id': cashierSessionId.toString(),
+          'cashier_session_id': serverSessionId.toString(),
         if (startDate != null) 'start_date': startDate,
         if (endDate != null) 'end_date': endDate,
         if (status != null) 'status': status,
@@ -550,19 +569,22 @@ class SalesReportService {
             ? DateTime.tryParse(endDate)?.add(const Duration(days: 1))
             : null;
 
-    print('cashier : $cashierSessionId');
     // Query utama dengan filter & pagination
+    // Query utama — tambahkan filter status
     final driftQuery = db.select(db.transactionsLocal)..where((t) {
       var expression = t.outletId.equals(outlet_id);
       if (start != null)
         expression = expression & t.createdAt.isBiggerOrEqualValue(start);
       if (end != null)
         expression = expression & t.createdAt.isSmallerThanValue(end);
-      if (status != null) expression = expression & t.status.equals(status);
+      if (status != null) {
+        expression = expression & t.status.equals(status);
+      } else {
+        // ✅ Kalau tidak ada filter status, exclude cancelled dan open yang belum dibayar
+        expression = expression & t.status.isNotIn(['cancelled', 'expired']);
+      }
       if (paymentMethod != null)
         expression = expression & t.paymentMethod.equals(paymentMethod);
-      // if (cashierSessionId != null)
-      //   expression = expression & t.cashierSessionId.equals(cashierSessionId);
       if (cashierSessionLocalId != null)
         expression =
             expression & t.cashierSessionLocalId.equals(cashierSessionLocalId);
@@ -573,8 +595,6 @@ class SalesReportService {
     driftQuery.limit(perPage, offset: (page - 1) * perPage);
 
     final localTrxs = await driftQuery.get();
-
-    print('local Trx ;: $localTrxs');
 
     // Jahit hasil — termasuk data refund dari lokal
     List<Map<String, dynamic>> mappedResults = [];
@@ -651,8 +671,14 @@ class SalesReportService {
     if (end != null)
       countExpr =
           countExpr & db.transactionsLocal.createdAt.isSmallerThanValue(end);
-    if (status != null)
+    // ✅ Filter status
+    if (status != null) {
       countExpr = countExpr & db.transactionsLocal.status.equals(status);
+    } else {
+      countExpr =
+          countExpr &
+          db.transactionsLocal.status.isNotIn(['cancelled', 'expired']);
+    }
     if (paymentMethod != null)
       countExpr =
           countExpr & db.transactionsLocal.paymentMethod.equals(paymentMethod);
@@ -676,13 +702,19 @@ class SalesReportService {
     final lastPage = totalCount == 0 ? 1 : (totalCount / perPage).ceil();
 
     // Hitung summary dari SEMUA transaksi (tanpa pagination)
+    // Summary query — tambahkan filter yang sama
     final summaryQuery = db.select(db.transactionsLocal)..where((t) {
       var expression = t.outletId.equals(outlet_id);
       if (start != null)
         expression = expression & t.createdAt.isBiggerOrEqualValue(start);
       if (end != null)
         expression = expression & t.createdAt.isSmallerThanValue(end);
-      if (status != null) expression = expression & t.status.equals(status);
+      // ✅ Filter status
+      if (status != null) {
+        expression = expression & t.status.equals(status);
+      } else {
+        expression = expression & t.status.isNotIn(['cancelled', 'expired']);
+      }
       if (paymentMethod != null)
         expression = expression & t.paymentMethod.equals(paymentMethod);
       if (cashierSessionLocalId != null)
@@ -1220,4 +1252,13 @@ class SalesReportService {
       return directory.path;
     }
   }
+
+  // ✅ Helper untuk filter status di offline
+  // Expression<bool> _buildStatusFilter(
+  //   $TransactionsLocalTable t,
+  //   String? status,
+  // ) {
+  //   if (status != null) return t.status.equals(status);
+  //   return t.status.isNotIn(['cancelled', 'expired']);
+  // }
 }

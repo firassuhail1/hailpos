@@ -428,11 +428,16 @@ class _PembelianFormState extends State<PembelianForm> {
   }
 
   Future<void> _selectDate(BuildContext context) async {
+    final now = DateTime.now();
+
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: date ?? DateTime.now(),
+      initialDate:
+          date != null && date!.isAfter(now)
+              ? now
+              : (date ?? now), // ✅ clamp ke now
       firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      lastDate: now,
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(

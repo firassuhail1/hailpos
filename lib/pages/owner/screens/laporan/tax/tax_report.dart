@@ -452,11 +452,13 @@ class _TaxReportScreenState extends State<TaxReportScreen>
   }) {
     return InkWell(
       onTap: () async {
+        final now = DateTime.now();
+
         final picked = await showDatePicker(
           context: context,
-          initialDate: date,
+          initialDate: date.isAfter(now) ? now : date, // ✅ clamp ke now
           firstDate: DateTime(2020),
-          lastDate: DateTime.now(),
+          lastDate: now,
           builder: (context, child) {
             return Theme(
               data: Theme.of(context).copyWith(

@@ -1,0 +1,104 @@
+﻿
+  /// Pull active session from server (including transactions and cash movements)
+  /// Used when tablet replacement happens
+  Future<CashierSession?> pullActiveSessionFromServer(
+    int userId,
+    int outletId,
+  ) async {
+    try {
+      final response = await http.get(
+        Uri.parse(
+          "${services.baseUrl}/cek-active-session-by-user/$userId?outlet_id=$outletId",
+        ),
+        headers: await services.getAuthHeaders(),
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final jsonData = jsonDecode(response.body);
+        if (jsonData['data'] != null) {
+          final sessionData = jsonData['data'];
+          final now = DateTime.now();
+
+          // Save session to local database
+          await db.into(db.cashierSessionLocal).insert(
+            CashierSessionLocalCompanion.insert(
+              localId: Value(sessionData['local_id'] ?? ''),
+              serverId: Value(sessionData['id']),
+              userId: sessionData['user_id'],
+              outletId: sessionData['outlet_id'],
+              shiftStartTime: DateTime.parse(sessionData['shift_start_time']),
+              startingCashAmount: double.tryParse(sessionData['starting_cash_amount']?.toString() ?? '0') ?? 0,
+              status: Value(sessionData['status'] ?? 'open'),
+              createdAt: now,
+              updatedAt: now,
+              isSynced: const Value(true),
+            ),
+          );
+
+          // Save transactions
+          final List<dynamic>? txList = sessionData['transactions'];
+          if (txList != null) {
+            for (var t in txList) {
+              final itemsJson = jsonEncode(t['items'] ?? []);
+              await db.into(db.transactionsLocal).insert(
+                TransactionsLocalCompanion.insert(
+                  transactionCode: t['transaction_code'] ?? '',
+                  serverId: Value(t['id']),
+                  cashierSessionId: sessionData['id'],
+                  cashierSessionLocalId: Value(sessionData['local_id'] ?? ''),
+                  outletId: sessionData['outlet_id'],
+                  userId: sessionData['user_id'],
+                  customerName: Value(t['customer_name']),
+                  tableNumber: Value(t['table_number']),
+                  orderType: t['order_type'] ?? 'dine_in',
+                  subtotal: double.tryParse(t['subtotal']?.toString() ?? '0') ?? 0,
+                  discount: double.tryParse(t['discount']?.toString() ?? '0') ?? 0,
+                  taxAmount: double.tryParse(t['tax_amount']?.toString() ?? '0') ?? 0,
+                  serviceChargeAmount: double.tryParse(t['service_charge_amount']?.toString() ?? '0') ?? 0,
+                  totalAmount: double.tryParse(t['total_amount']?.toString() ?? '0') ?? 0,
+                  paymentMethod: t['payment_method'] ?? 'cash',
+                  bank: Value(t['bank']),
+                  ewalletType: Value(t['ewallet_type']),
+                  amountPaid: double.tryParse(t['cash_amount']?.toString() ?? t['amount_paid']?.toString() ?? '0') ?? 0,
+                  changeAmount: double.tryParse(t['change_amount']?.toString() ?? '0') ?? 0,
+                  status: t['status'] ?? 'completed',
+                  itemsJson: itemsJson,
+                  createdAt: DateTime.parse(t['created_at']),
+                  updatedAt: DateTime.parse(t['updated_at']),
+                ),
+              );
+            }
+          }
+
+          // Save cash movements
+          final List<dynamic>? cmList = sessionData['cash_movement'];
+          if (cmList != null) {
+            for (var cm in cmList) {
+              await db.into(db.cashMovementsLocal).insert(
+                CashMovementsLocalCompanion.insert(
+                  localId: cm['local_id'] ?? '',
+                  serverId: Value(cm['id']),
+                  cashierSessionId: Value(sessionData['id']),
+                  cashierSessionLocalId: Value(sessionData['local_id'] ?? ''),
+                  outletId: sessionData['outlet_id'],
+                  userId: sessionData['user_id'],
+                  category: Value(cm['category'] ?? 'initial_deposit'),
+                  type: cm['type'] ?? 'in',
+                  amount: double.tryParse(cm['amount']?.toString() ?? '0') ?? 0,
+                  description: cm['description'] ?? '',
+                  isSynced: const Value(true),
+                  createdAt: DateTime.parse(cm['created_at']),
+                ),
+              );
+            }
+          }
+
+          return CashierSession.fromJson(sessionData);
+        }
+      }
+      return null;
+    } catch (e) {
+      print('Error pullActiveSessionFromServer: $e');
+      return null;
+    }
+  }

@@ -1,0 +1,103 @@
+﻿
+  /// Pull active session dari server (including transactions dan cash movements)
+  /// Dipakai saat tablet replacement
+  Future<CashierSession?> pullActiveSessionFromServer(
+    int userId,
+    int outletId,
+  ) async {
+    try {
+      final response = await http.get(
+        Uri.parse(
+          "${services.baseUrl}/cek-active-session- by-user/$userId?outlet_ id=$outletId",
+        ),
+        headers: await services.getAuthHeaders(),
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final jsonData = jsonDecode(response.body);
+        if (jsonData['data'] != null) {
+          final sessionData = jsonData['data'];
+          final now = DateTime.now();
+
+          // 1. Save session ke local DB
+          await db.into(db.cashierSessionLocal).insert(
+            CashierSessionLocalCompanion.insert(
+              localId: Value(sessionData['local_id'] ?? ''),
+              serverId: Value(sessionData['id']),
+              userId: sessionData['user_ id'],
+              outletId: sessionData['outlet_ id'],
+              shiftStartTime: DateTime.parse(sessionData['shift_ start_ time']),
+              startingCashAmount: double. tryParse(sessionData['starting_ cash_ amount']?.toString() ?? '0') ?? 0,
+              status: Value(sessionData['status'] ?? 'open'),
+              createdAt: now,
+              updatedAt: now,
+              isSynced: const Value(true),
+            ),
+          );
+
+
+          // 2. Save transactions
+          final List<dynamic>? txList = sessionData['transactions'];
+          if (txList != null) {
+            for (var t in txList) {
+              final itemJson = jsonEncode(t['items'] ?? []);
+              await db.into(db.transactionsLocal).insert(
+                TransactionsLocalCompanion.insert(
+                  transactionCode: t['transaction_code'] ?? '',
+                  serverId: Value(t['id']),
+                  cashierSessionId: sessionData['id'],
+                  cashierSessionLocalId: Value(sessionData['local_id'] ?? ''),
+                  outletId: sessionData['outlet_ id'],
+                  userId: sessionData['user_ id'],
+                  customerName: Value(t['customer_ name']),
+                  tableNumber: Value(t['table_ number']),
+                  orderType: t['order_ type'] ?? 'dine_in',
+                  subtotal: double.tryParse(t['subtotal']?.toString() ?? '0') ?? 0,
+                  discount: double.tryParse(t['discount']?.toString() ?? '0') ?? 0,
+                  taxAmount: double.tryParse(t['tax_ amount']?.toString() ?? '0') ?? 0,
+                  serviceChargeAmount: double.tryParse(t['service_charge_ amount']?.toString() ?? '0') ?? 0,
+                  totalAmount: double.tryParse(t['total_ amount']?.toString() ?? '0') ?? 0,
+                  paymentMethod: t['payment_method'] ?? 'cash',
+                  amountPaid: double.tryParse(t['cash_ amount']?.toString() ?? t['amount_ paid']?.toString() ?? '0') ?? 0,
+                  changeAmount: double.tryParse(t['change_ amount']?.toString() ?? '0') ?? 0,
+                  status: t['status'] ?? 'completed',
+                  itemsJson: itemJson,
+                  createdAt: DateTime.parse(t['created_ at']),
+                  updatedAt: DateTime.parse(t['updated_ at']),
+                ),
+              );
+            }
+          }
+
+          // 3. Save cash movements
+          final List<dynamic>? cmList = sessionData['cash_ movement'];
+          if (cmList != null) {
+            for (var cm in cmList) {
+              await db.into(db.cashMovementsLocal).insert(
+                CashMovementsLocalCompanion.insert(
+                  localId: cm['local_ id'] ?? '',
+                  serverId: Value(cm['id']),
+                  cashierSessionId: Value(sessionData['id']),
+                  cashierSessionLocalId: Value(sessionData['local_id'] ?? ''),
+                  outletId: sessionData['outlet_ id'],
+                  userId: sessionData['user_ id'],
+                  category: Value(cm['category'] ?? 'initial_ deposit'),
+                  type: cm['type'] ?? 'in',
+                  amount: double.tryParse(cm['amount']?.toString() ?? '0') ?? 0,
+                  description: cm['description'] ?? '',
+                  isSynced: const Value(true),
+                  createdAt: DateTime.parse(cm['created_ at']),
+                ),
+              );
+            }
+          }
+
+          return CashierSession.fromJson(sessionData);
+        }
+      }
+      return null;
+    } catch (e) {
+      print('Error pullActiveSessionFromServer: $e');
+      return null;
+    }
+  }

@@ -41,19 +41,25 @@ class _LeaveRequestFormPageState extends State<LeaveRequestFormPage> {
   }
 
   Future<void> _pickDate(BuildContext context, bool isStartDate) async {
+    final now = DateTime.now();
+
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate:
           isStartDate
-              ? (_startDate ?? DateTime.now())
-              : (_endDate ?? DateTime.now()),
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(Duration(days: 365)),
+              ? (_startDate != null && _startDate!.isBefore(now)
+                  ? now
+                  : (_startDate ?? now))
+              : (_endDate != null && _endDate!.isBefore(now)
+                  ? now
+                  : (_endDate ?? now)),
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
       builder: (context, child) {
         return Theme(
-          data: Theme.of(
-            context,
-          ).copyWith(colorScheme: ColorScheme.light(primary: Colors.cyan)),
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(primary: Colors.cyan),
+          ),
           child: child!,
         );
       },

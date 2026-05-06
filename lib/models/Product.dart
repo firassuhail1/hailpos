@@ -251,7 +251,7 @@ class Product {
         print('Error parsing attribute_ids: $e');
       }
 
-      print("jajaja : ${json['attributes']}");
+      // print("jajaja : ${json['attributes']}");
 
       return Product(
         id: json['id'] ?? 0,

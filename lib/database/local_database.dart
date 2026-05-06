@@ -1067,6 +1067,16 @@ class AppDatabase extends _$AppDatabase {
       ),
     );
   }
+
+  // Tambahkan fungsi baru di AppDatabase
+  Future<CashierSessionLocalData?> getLastSyncedSession() =>
+      (select(cashierSessionLocal)
+            ..where((t) => t.isSynced.equals(true))
+            ..orderBy([
+              (t) => OrderingTerm(expression: t.id, mode: OrderingMode.desc),
+            ])
+            ..limit(1))
+          .getSingleOrNull();
 }
 
 late AppDatabase localDb;

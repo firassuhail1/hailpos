@@ -572,6 +572,7 @@ class _CashierSessionReportPerUserState
         color: Colors.transparent,
         child: InkWell(
           onTap: () {
+            print('active shift id : ${session.id}');
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder:
@@ -1014,86 +1015,84 @@ class _CashierSessionReportPerUserState
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           // Banner status online/offline
-          SliverToBoxAdapter(
-            child: _buildHistoryStatusBanner(controller),
-          ),
+          SliverToBoxAdapter(child: _buildHistoryStatusBanner(controller)),
 
           // List history items + footer
           SliverPadding(
             padding: const EdgeInsets.all(16),
             sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  // Render session items
-                  if (index < baseLength) {
-                    return _buildHistoryItem(controller.history[index]);
-                  }
+              delegate: SliverChildBuilderDelegate((context, index) {
+                // Render session items
+                if (index < baseLength) {
+                  return _buildHistoryItem(controller.history[index]);
+                }
 
-                  final extraIndex = index - baseLength;
+                final extraIndex = index - baseLength;
 
-                  // Slot pertama extra: loading indicator saat paginating
-                  if (isPaginating && extraIndex == 0) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16.0),
-                      child: Center(
-                        child: Column(
-                          children: [
-                            SizedBox(
-                              height: 24,
-                              width: 24,
-                              child: CircularProgressIndicator(
-                                color: Colors.cyan[600],
-                                strokeWidth: 3,
-                              ),
+                // Slot pertama extra: loading indicator saat paginating
+                if (isPaginating && extraIndex == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16.0),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: CircularProgressIndicator(
+                              color: Colors.cyan[600],
+                              strokeWidth: 3,
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Memuat lebih banyak...',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
-
-                  // Slot error pagination
-                  if (hasPaginationError) {
-                    final errorSlotIndex = isPaginating ? 1 : 0;
-                    if (extraIndex == errorSlotIndex) {
-                      return _buildPaginationErrorFooter(controller);
-                    }
-                  }
-
-                  // Slot load more button
-                  if (hasLoadMore && !isPaginating && !hasPaginationError && extraIndex == 0) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: OutlinedButton.icon(
-                        onPressed: controller.loadMoreHistory,
-                        icon: const Icon(Icons.expand_more_rounded),
-                        label: const Text('Muat Data Lebih Lama'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.cyan[700],
-                          side: BorderSide(color: Colors.cyan[200]!),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          minimumSize: const Size(double.infinity, 48),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
                           ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Memuat lebih banyak...',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                // Slot error pagination
+                if (hasPaginationError) {
+                  final errorSlotIndex = isPaginating ? 1 : 0;
+                  if (extraIndex == errorSlotIndex) {
+                    return _buildPaginationErrorFooter(controller);
+                  }
+                }
+
+                // Slot load more button
+                if (hasLoadMore &&
+                    !isPaginating &&
+                    !hasPaginationError &&
+                    extraIndex == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: OutlinedButton.icon(
+                      onPressed: controller.loadMoreHistory,
+                      icon: const Icon(Icons.expand_more_rounded),
+                      label: const Text('Muat Data Lebih Lama'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.cyan[700],
+                        side: BorderSide(color: Colors.cyan[200]!),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        minimumSize: const Size(double.infinity, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                    );
-                  }
+                    ),
+                  );
+                }
 
-                  // End spacer
-                  return const SizedBox(height: 24);
-                },
-                childCount: totalCount,
-              ),
+                // End spacer
+                return const SizedBox(height: 24);
+              }, childCount: totalCount),
             ),
           ),
         ],
@@ -1174,14 +1173,14 @@ class _CashierSessionReportPerUserState
             isSelected: _selectedTab == 1,
             onTap: () => setState(() => _selectedTab = 1),
           ),
-          const Spacer(),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              'v1.0.0',
-              style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-            ),
-          ),
+          // const Spacer(),
+          // Padding(
+          //   padding: const EdgeInsets.all(16),
+          //   child: Text(
+          //     'v1.0.0',
+          //     style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+          //   ),
+          // ),
         ],
       ),
     );
@@ -1337,11 +1336,13 @@ class _CashierSessionReportPerUserState
   void _showCashMovementDialog(BuildContext context, String tipe) {
     TextEditingController amountController = TextEditingController();
     TextEditingController descriptionController = TextEditingController();
-    ValueNotifier<bool> isLoadingNotifier = ValueNotifier<bool>(false);
     ValueNotifier<File?> selectedImageNotifier = ValueNotifier<File?>(null);
     ValueNotifier<String> selectedCategoryNotifier = ValueNotifier<String>(
       'expense',
     );
+    ValueNotifier<bool> isLoadingNotifier = ValueNotifier<bool>(false);
+    // Tambahkan di luar showDialog, sejajar dengan controller lain
+    bool _isSubmitting = false; // ← guard sederhana
 
     final bool isCashIn = tipe == 'in';
     final primaryColor = const Color(0xFF06B6D4);
@@ -2065,6 +2066,10 @@ class _CashierSessionReportPerUserState
                                       isLoading
                                           ? null
                                           : () async {
+                                            // ✅ Double-tap guard — cek sebelum apapun
+                                            if (_isSubmitting) return;
+                                            _isSubmitting = true;
+
                                             String cleanedAmount =
                                                 amountController.text
                                                     .replaceAll('.', '');
@@ -2100,6 +2105,9 @@ class _CashierSessionReportPerUserState
                                               }
                                             } catch (e) {
                                               isLoadingNotifier.value = false;
+                                            } finally {
+                                              // ✅ Reset di finally agar selalu ter-reset
+                                              _isSubmitting = false;
                                             }
                                           },
                                   style: ElevatedButton.styleFrom(

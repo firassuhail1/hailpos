@@ -1,0 +1,26 @@
+
+  /// Cek dan pull sesi aktif dari server saat internet nyala
+  /// Untuk handle tablet replacement saat shift terbuka
+  Future<void> _checkAndPullActiveSession() async {
+    try {
+      final userJson = await storage.read(key: '_user');
+      final outletJson = await storage.read(key: '_outlet');
+      if (userJson == null || outletJson == null) {
+        return;
+      }
+      final user = jsonDecode(userJson);
+      final outlet = jsonDecode(outletJson);
+      final userId = user['id'] as int?;
+      final outletId = outlet['id'] as int?;
+      if (userId == null || outletId == null) return;
+      final localSession = await db.getActiveSession();
+      if (localSession != null) return;
+      final cashierService = CashierSessionServices();
+      final activeSession = await cashierService.pullActiveSessionFromServer(userId, outletId);
+      if (activeSession != null) {
+        print('? Sesi aktif berhasil diambil alih dari server: ${activeSession.localId}');
+      }
+    } catch (e) {
+      print('Error saat pull sesi aktif: $e');
+    }
+  }

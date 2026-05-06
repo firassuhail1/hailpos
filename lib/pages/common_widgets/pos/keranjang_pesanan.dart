@@ -1202,7 +1202,7 @@ class _KeranjangPesananState extends State<KeranjangPesanan> {
                 ),
               ),
               const SizedBox(width: 12),
-              Expanded(
+              const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1215,7 +1215,7 @@ class _KeranjangPesananState extends State<KeranjangPesanan> {
                       ),
                     ),
                     Text(
-                      '${freeItems.length} item gratis untuk Anda!',
+                      'item gratis untuk Anda!',
                       style: TextStyle(fontSize: 12, color: Color(0xFF059669)),
                     ),
                   ],

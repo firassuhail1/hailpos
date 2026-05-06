@@ -121,13 +121,11 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
       _tabController?.dispose();
       _tabController = null;
 
-      print('masuk ke initialize');
       // ⚡ Gunakan method refresh baru yang lebih cepat
       await posController.initialize();
 
-      print('masuk ke setup categories');
       _setupCategories();
-      print('masuk ke load draft orders');
+
       await _loadDraftOrders();
     } catch (e) {
       if (mounted) {

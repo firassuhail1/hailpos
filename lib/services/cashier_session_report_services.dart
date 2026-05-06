@@ -177,17 +177,23 @@ class CashierSessionReportService {
   Future<CashierSessionDetail> getCashierSessionDetail({
     required int sessionId,
     required int outletId,
-    String? localId, // Tambahkan localId sebagai parameter opsional
+    String? localId,
   }) async {
     final user = await services.getUser();
 
-    // Helper untuk ambil dari lokal
     Future<CashierSessionDetail> fetchFromLocal(String reason) async {
       print("DEBUG: Fetching detail dari lokal karena: $reason");
 
-      final query = db.select(
-        db.cashierSessionLocal,
-      )..where((t) => t.id.equals(sessionId) | t.localId.equals(localId ?? ""));
+      SimpleSelectStatement<$CashierSessionLocalTable, CashierSessionLocalData>
+      query;
+
+      if (localId != null && localId.isNotEmpty) {
+        query = db.select(db.cashierSessionLocal)
+          ..where((t) => t.localId.equals(localId));
+      } else {
+        query = db.select(db.cashierSessionLocal)
+          ..where((t) => t.id.equals(sessionId));
+      }
 
       final sessionData = await query.getSingleOrNull();
 
@@ -199,35 +205,96 @@ class CashierSessionReportService {
       return CashierSessionDetail.fromJson(mappedJson);
     }
 
-    // Cek koneksi internet terlebih dahulu
+    Future<CashierSessionDetail> fetchFromServer(int targetId) async {
+      print('DEBUG: Hit server dengan id: $targetId, outletId: $outletId');
+
+      final queryParams = {'outlet_id': outletId.toString()};
+      final uri = Uri.parse(
+        '${services.baseUrl}/cashier-sessions/report/$targetId',
+      ).replace(queryParameters: queryParams);
+
+      final response = await http
+          .get(uri, headers: await services.getAuthHeaders())
+          .timeout(const Duration(seconds: 12));
+
+      print('DEBUG: Response status: ${response.statusCode}');
+      print('DEBUG: Response body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        final jsonData = json.decode(response.body);
+        if (jsonData['data'] != null) {
+          return CashierSessionDetail.fromJson(jsonData['data']);
+        }
+        // Response 200 tapi data null
+        throw Exception('Server return data null');
+      }
+      throw Exception('Server returned ${response.statusCode}');
+    }
+
+    // ✅ Tidak ada internet → langsung lokal
     final hasInternet = await InternetConnection().hasInternetAccess;
     if (!hasInternet) {
       return fetchFromLocal('Tidak ada koneksi internet');
     }
 
     try {
-      final queryParams = {'outlet_id': outletId.toString()};
-      final uri = Uri.parse(
-        '${services.baseUrl}/cashier-sessions/report/$sessionId',
-      ).replace(queryParameters: queryParams);
+      // ✅ Cari session di lokal
+      CashierSessionLocalData? localSession;
 
-      final response = await http
-          .get(
-            uri,
-            headers: await services.getAuthHeaders(),
-          )
-          .timeout(const Duration(seconds: 12));
-
-      if (response.statusCode == 200) {
-        final jsonData = json.decode(response.body);
-        return CashierSessionDetail.fromJson(jsonData['data']);
+      if (localId != null && localId.isNotEmpty) {
+        localSession =
+            await (db.select(db.cashierSessionLocal)
+              ..where((t) => t.localId.equals(localId))).getSingleOrNull();
       } else {
+        localSession =
+            await (db.select(db.cashierSessionLocal)
+              ..where((t) => t.id.equals(sessionId))).getSingleOrNull();
+      }
+
+      print('DEBUG: localSession = $localSession');
+      print('DEBUG: localSession?.serverId = ${localSession?.serverId}');
+
+      // ✅ Kasus 1: Tidak ada di lokal sama sekali (HP baru)
+      // sessionId yang dikirim UI sudah dipastikan = server ID
+      if (localSession == null) {
+        print(
+          'DEBUG: localSession null, HP baru. Hit server dengan sessionId: $sessionId',
+        );
+        try {
+          return await fetchFromServer(sessionId);
+        } catch (e) {
+          throw Exception('Sesi tidak ditemukan di lokal maupun server: $e');
+        }
+      }
+
+      // ✅ Kasus 2: Ada di lokal tapi belum punya serverId (sesi murni offline)
+      if (localSession.serverId == null) {
+        print('DEBUG: serverId null, sesi murni offline. Gunakan data lokal.');
+        return fetchFromLocal('Sesi murni offline, tidak ada serverId');
+      }
+
+      // ✅ Kasus 3: Ada di lokal dan punya serverId → hit server pakai serverId
+      final serverId = localSession.serverId!;
+      print('DEBUG: Ada di lokal. Hit server dengan serverId: $serverId');
+
+      try {
+        return await fetchFromServer(serverId);
+      } catch (e) {
         // Server error → fallback ke lokal
-        return fetchFromLocal('Server returned ${response.statusCode}');
+        print('DEBUG: Server error ($e), fallback ke lokal');
+        return fetchFromLocal('Server error: $e');
       }
     } catch (e) {
-      // Network error atau timeout → fallback ke lokal
-      return fetchFromLocal(e.toString());
+      // Error tak terduga → fallback ke lokal
+      print('DEBUG: Unexpected error ($e), fallback ke lokal');
+      try {
+        return fetchFromLocal('Unexpected error: $e');
+      } catch (localError) {
+        // Lokal juga tidak ada → rethrow
+        throw Exception(
+          'Sesi tidak ditemukan di lokal maupun server. Error: $e',
+        );
+      }
     }
   }
 

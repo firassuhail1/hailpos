@@ -80,6 +80,8 @@ class PosController with ChangeNotifier {
   bool _isUsingCachedData = false;
   bool get isUsingCachedData => _isUsingCachedData;
 
+  Map<String, Map<String, dynamic>> _cachedPromoResults = {};
+
   // Computed properties tetap sama
   double get subTotal {
     return _cartItems.fold<double>(
@@ -420,18 +422,27 @@ class PosController with ChangeNotifier {
   // ⭐ OPTIMIZED: Debounced promotion application
   // ⭐ OPTIMIZED: Debounced promotion application
   DateTime? _lastPromoUpdate;
+  // Tambahkan di level class
+  int _promoVersion = 0;
   Future<void> applyPromotionsAfterCartUpdate() async {
     if (_cartItems.isEmpty) return;
     if (_promotionController == null) return;
 
-    // ⚡ Debounce: Tunggu 300ms sebelum apply promo
+    // ✅ Layer 1: Apply cache dulu agar UI langsung update
+    _applyCachedPromoResults();
+    notifyListeners();
+
+    // ✅ Layer 2: Debounce sebelum hit server
     final now = DateTime.now();
     _lastPromoUpdate = now;
 
     await Future.delayed(const Duration(milliseconds: 300));
 
-    // Cek apakah ada update baru setelah delay
     if (_lastPromoUpdate != now) return;
+
+    // ✅ Layer 3: Version token untuk cancel response lama
+    _promoVersion++;
+    final currentVersion = _promoVersion;
 
     _cartLevelPromoDiscount = 0.0;
 
@@ -477,10 +488,18 @@ class PosController with ChangeNotifier {
         customerId: null,
       );
 
+      if (currentVersion != _promoVersion) {
+        debugPrint(
+          '🗑️ Discard promo result version $currentVersion, current: $_promoVersion',
+        );
+        return;
+      }
+
       if (result != null) {
         if (result.items.isNotEmpty) {
           for (var i = 0; i < _cartItems.length; i++) {
             final cartItem = _cartItems[i];
+            if (cartItem.isManual) continue;
 
             final resultItem = result.items.firstWhere(
               (item) =>
@@ -491,6 +510,11 @@ class PosController with ChangeNotifier {
             );
 
             if (resultItem.isNotEmpty) {
+              // ✅ Update cache dengan quantity saat ini
+              final cacheEntry = Map<String, dynamic>.from(resultItem);
+              cacheEntry['quantity'] = cartItem.quantity;
+              _cachedPromoResults[_getCacheKey(cartItem)] = cacheEntry;
+
               cartItem.promoDiscountAmount = _toDouble(
                 resultItem['promo_discount_amount'],
               );
@@ -506,6 +530,8 @@ class PosController with ChangeNotifier {
           _cartLevelPromoDiscount = 0.0;
         }
       }
+
+      notifyListeners();
     } catch (e) {
       debugPrint("❌ Promotion apply error: $e");
     }
@@ -801,7 +827,6 @@ class PosController with ChangeNotifier {
 
       if (isStockTracked) {
         final variantStock = variant.inventory.availableStock;
-
         if (variantStock < 1) {
           _setWarning("Stok variant habis");
           return;
@@ -818,7 +843,6 @@ class PosController with ChangeNotifier {
       if (existingItem != null) {
         if (isStockTracked) {
           final variantStock = variant.inventory.availableStock;
-
           if (existingItem.quantity + 1 > variantStock) {
             _setWarning(
               "Stok tidak mencukupi. Stok tersedia: ${variantStock.toStringAsFixed(0)}",
@@ -835,6 +859,8 @@ class PosController with ChangeNotifier {
           existingItem.totalHarga =
               variant.inventory.sellingPrice * existingItem.quantity;
         }
+
+        updateItemCalculation(existingItem);
       } else {
         final newItem = CartItems(
           product: product,
@@ -848,6 +874,7 @@ class PosController with ChangeNotifier {
         );
 
         _cartItems.add(newItem);
+        updateItemCalculation(newItem);
 
         if (variant.hasTieredPricing == true) {
           await _updateCartItemPrice(newItem);
@@ -896,6 +923,7 @@ class PosController with ChangeNotifier {
           existingItem.totalHarga =
               inventory.sellingPrice * existingItem.quantity;
         }
+
         updateItemCalculation(existingItem);
       } else {
         final newItem = CartItems(
@@ -910,16 +938,20 @@ class PosController with ChangeNotifier {
         );
 
         _cartItems.add(newItem);
+        updateItemCalculation(newItem);
 
         if (product.hasTieredPricing == true) {
           await _updateCartItemPrice(newItem);
+          updateItemCalculation(newItem);
         }
-        updateItemCalculation(newItem);
       }
     }
 
-    await applyPromotionsAfterCartUpdate();
+    // ✅ Update UI lokal dulu (instant)
     notifyListeners();
+
+    // ✅ Background: apply promo dengan debounce + version token
+    applyPromotionsAfterCartUpdate();
   }
 
   Future<void> addToCartWithQuantity(
@@ -939,7 +971,6 @@ class PosController with ChangeNotifier {
 
       if (isStockTracked) {
         final variantStock = variant.inventory.availableStock;
-
         if (variantStock < quantity) {
           _setWarning(
             "Stok tidak mencukupi. Stok tersedia: ${variantStock.toStringAsFixed(0)}, diminta: $quantity",
@@ -960,7 +991,6 @@ class PosController with ChangeNotifier {
 
         if (isStockTracked) {
           final variantStock = variant.inventory.availableStock;
-
           if (newQuantity > variantStock) {
             _setWarning(
               "Stok tidak mencukupi. Stok tersedia: ${variantStock.toStringAsFixed(0)}",
@@ -977,6 +1007,7 @@ class PosController with ChangeNotifier {
           existingItem.totalHarga =
               variant.inventory.sellingPrice * existingItem.quantity;
         }
+
         updateItemCalculation(existingItem);
       } else {
         final newItem = CartItems(
@@ -991,11 +1022,12 @@ class PosController with ChangeNotifier {
         );
 
         _cartItems.add(newItem);
+        updateItemCalculation(newItem);
 
         if (variant.hasTieredPricing == true) {
           await _updateCartItemPrice(newItem);
+          updateItemCalculation(newItem);
         }
-        updateItemCalculation(newItem);
       }
     } else {
       final inventory = product.inventory;
@@ -1043,6 +1075,7 @@ class PosController with ChangeNotifier {
           existingItem.totalHarga =
               inventory.sellingPrice * existingItem.quantity;
         }
+
         updateItemCalculation(existingItem);
       } else {
         final newItem = CartItems(
@@ -1057,16 +1090,20 @@ class PosController with ChangeNotifier {
         );
 
         _cartItems.add(newItem);
+        updateItemCalculation(newItem);
 
         if (product.hasTieredPricing == true) {
           await _updateCartItemPrice(newItem);
+          updateItemCalculation(newItem);
         }
-        updateItemCalculation(newItem);
       }
     }
 
-    await applyPromotionsAfterCartUpdate();
+    // ✅ Update UI lokal dulu (instant)
     notifyListeners();
+
+    // ✅ Background: apply promo dengan debounce + version token
+    applyPromotionsAfterCartUpdate();
   }
 
   CartPromotionResult? getCartPromotionResult() {
@@ -1100,6 +1137,32 @@ class PosController with ChangeNotifier {
     return _cartItems.fold(0, (total, item) => total + (item.totalHarga ?? 0));
   }
 
+  String _getCacheKey(CartItems item) {
+    return '${item.product.id}_${item.variant?.id ?? 'null'}';
+  }
+
+  void _applyCachedPromoResults() {
+    for (var cartItem in _cartItems) {
+      if (cartItem.isManual) continue;
+
+      final cached = _cachedPromoResults[_getCacheKey(cartItem)];
+      if (cached != null) {
+        final cachedQty = _toDouble(cached['quantity']);
+        final promoDiscountPerUnit =
+            cachedQty > 0
+                ? _toDouble(cached['promo_discount_amount']) / cachedQty
+                : 0.0;
+
+        cartItem.promoDiscountAmount = promoDiscountPerUnit * cartItem.quantity;
+        cartItem.promotionId = cached['promotion_id'];
+        cartItem.appliedPromotion = cached['applied_promotion'];
+        cartItem.totalHarga =
+            (cartItem.getEffectivePrice() - promoDiscountPerUnit) *
+            cartItem.quantity;
+      }
+    }
+  }
+
   void incrementCartItem(CartItems cartItem) async {
     final product = cartItem.product;
     final isStockTracked = product.isStockTracked;
@@ -1124,73 +1187,28 @@ class PosController with ChangeNotifier {
 
     cartItem.quantity++;
 
-    final cartItemsForApi =
-        _cartItems.where((item) => !item.isManual).map((item) {
-          return {
-            'product_id': item.product.id,
-            'variant_id': item.variant?.id,
-            'quantity': item.quantity,
-            'base_price': item.getBasePrice(),
-            'selling_price': item.getEffectivePrice(),
-            'cost_price': item.product.inventory?.costPrice ?? 0,
-          };
-        }).toList();
-
+    // ✅ Update harga lokal DULU (instant, tanpa tunggu server)
     if (cartItem.isManual) {
-      print('cart item subtotal : ${cartItem.subtotal}');
-      print('cart item qty : ${cartItem.quantity}');
       cartItem.totalHarga =
-          (cartItem.product.defaultSellingPrice) * cartItem.quantity;
+          cartItem.product.defaultSellingPrice * cartItem.quantity;
     } else {
       cartItem.totalHarga = cartItem.getEffectivePrice() * cartItem.quantity;
     }
 
-    if (cartItemsForApi.isNotEmpty) {
-      final result = await _promotionController!.applyPromotionsToCart(
-        cartItems: cartItemsForApi,
-        customerId: null,
-      );
-
-      if (result != null && result.items.isNotEmpty) {
-        for (var i = 0; i < _cartItems.length; i++) {
-          final localItem = _cartItems[i];
-          if (localItem.isManual) continue;
-
-          final resultItem = result.items.firstWhere(
-            (item) =>
-                item['product_id'] == localItem.product.id &&
-                (localItem.variant == null ||
-                    item['variant_id'] == localItem.variant?.id),
-            orElse: () => <String, dynamic>{},
-          );
-
-          if (resultItem.isNotEmpty) {
-            localItem.promoDiscountAmount = _toDouble(
-              resultItem['promo_discount_amount'],
-            );
-            localItem.promotionId = resultItem['promotion_id'];
-            localItem.appliedPromotion = resultItem['applied_promotion'];
-            localItem.totalHarga = _toDouble(resultItem['final_price']);
-          }
-        }
-
-        final totalItemPromo = _cartItems.fold<double>(
-          0.0,
-          (sum, item) => sum + (item.promoDiscountAmount ?? 0),
-        );
-        _cartLevelPromoDiscount =
-            (_toDouble(result.totalDiscount)) - totalItemPromo;
-        if (_cartLevelPromoDiscount < 0) _cartLevelPromoDiscount = 0.0;
-      }
-    }
-
-    if (!cartItem.isManual) {
-      await _updateCartItemPrice(cartItem);
-    }
-
     updateItemCalculation(cartItem);
 
+    // ✅ Update UI langsung
     notifyListeners();
+
+    // ✅ Update tiered pricing jika perlu (background)
+    if (!cartItem.isManual && product.hasTieredPricing == true) {
+      await _updateCartItemPrice(cartItem);
+      updateItemCalculation(cartItem);
+      notifyListeners();
+    }
+
+    // ✅ Apply promo background (debounce + version token)
+    applyPromotionsAfterCartUpdate();
   }
 
   void decrementCartItem(CartItems cartItem) async {
@@ -1198,6 +1216,8 @@ class PosController with ChangeNotifier {
       cartItem.quantity--;
     } else {
       _cartItems.remove(cartItem);
+      // ✅ Hapus cache item yang dihapus
+      _cachedPromoResults.remove(_getCacheKey(cartItem));
     }
 
     if (_cartItems.isEmpty) {
@@ -1206,87 +1226,30 @@ class PosController with ChangeNotifier {
       return;
     }
 
+    // ✅ Update harga lokal DULU (instant, tanpa tunggu server)
     for (var item in _cartItems) {
       if (item.isManual) {
-        item.totalHarga = (item.product.defaultSellingPrice) * item.quantity;
+        item.totalHarga = item.product.defaultSellingPrice * item.quantity;
       } else {
         item.totalHarga = item.getEffectivePrice() * item.quantity;
       }
+      updateItemCalculation(item);
     }
 
-    final cartItemsForApi =
-        _cartItems.where((item) => !item.isManual).map((item) {
-          return {
-            'product_id': item.product.id,
-            'variant_id': item.variant?.id,
-            'product_name': item.product.namaProduct,
-            'variant_name': item.variant?.variantName,
-            'sku': item.variant?.sku ?? item.product.kodeProduct,
-            'quantity': item.quantity,
-            'base_price': item.getBasePrice(),
-            'selling_price': item.getEffectivePrice(),
-            'cost_price': item.product.inventory?.costPrice ?? 0,
-            'unit_of_measure': item.product.unitOfMeasure,
-            'has_tier_discount': item.appliedTier != null,
-            'tier_min_quantity': item.appliedTier?.minQuantity,
-            'tier_price': item.appliedTier?.price,
-            'discount_amount':
-                item.appliedTier != null
-                    ? (item.getBasePrice() - item.getEffectivePrice()) *
-                        item.quantity
-                    : 0,
-          };
-        }).toList();
-
-    if (cartItemsForApi.isNotEmpty) {
-      final result = await _promotionController!.applyPromotionsToCart(
-        cartItems: cartItemsForApi,
-        customerId: null,
-      );
-
-      if (result != null && result.items.isNotEmpty) {
-        for (var i = 0; i < _cartItems.length; i++) {
-          final localItem = _cartItems[i];
-          if (localItem.isManual) continue;
-
-          final resultItem = result.items.firstWhere(
-            (item) =>
-                item['product_id'] == localItem.product.id &&
-                (localItem.variant == null ||
-                    item['variant_id'] == localItem.variant?.id),
-            orElse: () => <String, dynamic>{},
-          );
-
-          if (resultItem.isNotEmpty) {
-            localItem.promoDiscountAmount = _toDouble(
-              resultItem['promo_discount_amount'],
-            );
-            localItem.promotionId = resultItem['promotion_id'];
-            localItem.appliedPromotion = resultItem['applied_promotion'];
-            localItem.totalHarga = _toDouble(resultItem['final_price']);
-          }
-        }
-
-        final totalItemPromo = _cartItems.fold<double>(
-          0.0,
-          (sum, item) => sum + (item.promoDiscountAmount ?? 0),
-        );
-
-        _cartLevelPromoDiscount =
-            _toDouble(result.totalDiscount) - totalItemPromo;
-        if (_cartLevelPromoDiscount < 0) _cartLevelPromoDiscount = 0.0;
-
-        debugPrint('✅ Promotions re-applied after decrement');
-      }
-    }
-
-    if (cartItem.quantity > 0 && !cartItem.isManual) {
-      await _updateCartItemPrice(cartItem);
-    }
-
-    updateItemCalculation(cartItem);
-
+    // ✅ Update UI langsung
     notifyListeners();
+
+    // ✅ Update tiered pricing jika perlu (background)
+    if (cartItem.quantity > 0 &&
+        !cartItem.isManual &&
+        cartItem.product.hasTieredPricing == true) {
+      await _updateCartItemPrice(cartItem);
+      updateItemCalculation(cartItem);
+      notifyListeners();
+    }
+
+    // ✅ Apply promo background (debounce + version token)
+    applyPromotionsAfterCartUpdate();
   }
 
   void updateCartItemQuantity(CartItems cartItem, double newQuantity) async {
@@ -1337,6 +1300,11 @@ class PosController with ChangeNotifier {
 
   void clearCart() {
     _cartItems.clear();
+    _promoVersion = 0;
+    _cachedPromoResults.clear();
+    _cartLevelPromoDiscount =
+        0.0; // ini saya tambahkan sendiri, bukan suruhan ai
+    _lastPromoUpdate = null; // ini saya tambahkan sendiri, bukan suruhan ai
     notifyListeners();
   }
 
