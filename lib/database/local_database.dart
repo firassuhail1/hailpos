@@ -1037,9 +1037,22 @@ class AppDatabase extends _$AppDatabase {
   Future<int> openNewSession(CashierSessionLocalCompanion session) =>
       into(cashierSessionLocal).insert(session);
 
-  Future<CashierSessionLocalData?> getActiveSession() =>
-      (select(cashierSessionLocal)
-        ..where((t) => t.status.equals('open'))).getSingleOrNull();
+  Future<CashierSessionLocalData?> getActiveSession({int? userId}) async {
+    final result =
+        await (select(cashierSessionLocal)..where(
+          (t) =>
+              t.status.equals('open') &
+              t.shiftEndTime.isNull() &
+              (userId != null ? t.userId.equals(userId) : const Constant(true)),
+        )).getSingleOrNull();
+
+    // ✅ Debug
+    print(
+      '🔎 getActiveSession(userId: $userId) → result userId: ${result?.userId}, serverId: ${result?.serverId}',
+    );
+
+    return result;
+  }
 
   Future updateSessionData(CashierSessionLocalCompanion session) =>
       (update(cashierSessionLocal)

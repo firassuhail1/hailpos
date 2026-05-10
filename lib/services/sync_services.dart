@@ -307,11 +307,14 @@ class SyncServices {
       final outlet = jsonDecode(outletJson);
       final userId = user['id'] as int?;
       final outletId = outlet['id'] as int?;
+
+      print('👤 userId dari storage: $userId');
+
       if (userId == null || outletId == null) return;
 
       // ==================== LAPIS 1 ====================
       // Ada sesi open di lokal
-      final activeSession = await db.getActiveSession();
+      final activeSession = await db.getActiveSession(userId: userId);
       if (activeSession != null) {
         if (activeSession.serverId == null) {
           print('⚠️ Sesi open tapi serverId null, tidak bisa sync transaksi.');
@@ -354,7 +357,11 @@ class SyncServices {
       // Cek sesi synced terakhir (apapun statusnya)
       final lastSyncedSession =
           await (db.select(db.cashierSessionLocal)
-                ..where((t) => t.isSynced.equals(true))
+                ..where(
+                  (t) =>
+                      t.userId.equals(userId) & // <-- filter userId
+                      t.isSynced.equals(true),
+                )
                 ..orderBy([
                   (t) =>
                       OrderingTerm(expression: t.id, mode: OrderingMode.desc),
@@ -362,9 +369,13 @@ class SyncServices {
                 ..limit(1))
               .getSingleOrNull();
 
+      print(
+        '📊 Summary sesi: totalSalesCash=${lastSyncedSession?.totalSalesCash}, totalSalesQris=${lastSyncedSession?.totalSalesQris}, status=${lastSyncedSession?.status}',
+      );
+
+      // ==================== LAPIS 2 ====================
       if (lastSyncedSession != null) {
         if (lastSyncedSession.status == 'closed') {
-          // Cek apakah transaksinya sudah ada
           final transactions =
               await (db.select(db.transactionsLocal)..where(
                 (t) => t.cashierSessionLocalId.equals(
@@ -372,37 +383,55 @@ class SyncServices {
                 ),
               )).get();
 
-          if (transactions.isNotEmpty) {
+          final summaryEmpty =
+              (lastSyncedSession.totalSalesCash) == 0.0 &&
+              (lastSyncedSession.totalSalesQris) == 0.0 &&
+              (lastSyncedSession.totalSalesEWallet) == 0.0 &&
+              (lastSyncedSession.totalSalesBankTransfer) == 0.0;
+
+          final hasEmptyItems = transactions.any((trx) {
+            final items = jsonDecode(trx.itemsJson) as List;
+            return items.isEmpty;
+          });
+
+          final transactionsEmpty = transactions.isEmpty;
+
+          if (!summaryEmpty && !hasEmptyItems && !transactionsEmpty) {
+            // ✅ FIX: Sesi closed & lengkap → jangan return, lanjut ke Lapis 3
+            // karena mungkin ada sesi aktif baru di server
             print(
-              '⏭️ Sesi closed dan transaksi sudah ada (${transactions.length}), skip pull.',
+              '✅ Sesi closed sudah lengkap, cek sesi aktif baru di server...',
             );
-            return;
-          }
+            // JANGAN return di sini, fall through ke Lapis 3
+          } else {
+            if (lastSyncedSession.serverId == null) {
+              print('⚠️ serverId null, tidak bisa pull closed session.');
+              return;
+            }
+            if (summaryEmpty) print('🔄 Summary kosong, pull relasi...');
+            if (hasEmptyItems) print('🔄 Ada items kosong, pull relasi...');
+            if (transactionsEmpty)
+              print('🔄 Transaksi belum ada, pull relasi...');
 
-          // Transaksi belum ada → pull relasi
-          if (lastSyncedSession.serverId == null) {
-            print('⚠️ serverId null, tidak bisa pull closed session.');
-            return;
+            final cashierService = CashierSessionServices();
+            await cashierService.pullSessionRelations(
+              lastSyncedSession.serverId!,
+              lastSyncedSession.localId,
+            );
+            // Setelah pull relasi, tetap lanjut ke Lapis 3
           }
-
-          print('🔄 Sesi closed tapi transaksi belum ada, pull relasi...');
-          final cashierService = CashierSessionServices();
-          await cashierService.pullSessionRelations(
-            lastSyncedSession.serverId!,
-            lastSyncedSession.localId,
+        } else {
+          // Status bukan closed (open/pending) → skip
+          print(
+            '⏭️ Sudah ada sesi synced (status: ${lastSyncedSession.status}), skip pull.',
           );
           return;
         }
-
-        print(
-          '⏭️ Sudah ada sesi synced (status: ${lastSyncedSession.status}), skip pull.',
-        );
-        return;
       }
 
       // ==================== LAPIS 3 ====================
-      // Belum ada sesi sama sekali → HP baru, pull dari server
-      print('📲 HP baru/sesi kosong, mencoba pull sesi aktif dari server...');
+      // Selalu sampai sini jika tidak ada sesi open di lokal
+      print('📲 Cek sesi aktif di server untuk userId: $userId...');
       final cashierService = CashierSessionServices();
       final activeServerSession = await cashierService
           .pullActiveSessionFromServer(userId, outletId);

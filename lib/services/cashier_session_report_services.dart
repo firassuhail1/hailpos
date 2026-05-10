@@ -454,7 +454,10 @@ class CashierSessionReportService {
       final localOpen =
           await (db.select(db.cashierSessionLocal)
                 ..where(
-                  (t) => t.status.equals('open') & t.shiftEndTime.isNull(),
+                  (t) =>
+                      t.userId.equals(user?.id ?? 0) & // ✅ FIX: filter userId
+                      t.status.equals('open') &
+                      t.shiftEndTime.isNull(),
                 )
                 ..orderBy([(t) => OrderingTerm.desc(t.shiftStartTime)])
                 ..limit(1))
@@ -481,6 +484,7 @@ class CashierSessionReportService {
     // Ambil lokal berdasarkan page untuk fallback/offline list
     final localSessionsQuery =
         db.select(db.cashierSessionLocal)
+          ..where((t) => t.userId.equals(user!.id))
           ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
           ..limit(limit, offset: offset);
 
@@ -489,11 +493,15 @@ class CashierSessionReportService {
     // Ambil seluruh sesi lokal untuk sumber kebenaran merge (offline-first)
     final allLocalSessions =
         await (db.select(db.cashierSessionLocal)
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).get();
+              ..where((t) => t.userId.equals(user!.id))
+              ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+            .get();
 
     final allLocalMapped = await Future.wait(
       allLocalSessions.map((e) => _mapLocalToModelJson(e, user)),
     );
+
+    final validLocalMapped = allLocalMapped.where((e) => e.isNotEmpty).toList();
 
     bool hasInternet = await InternetConnection().hasInternetAccess;
     if (!hasInternet) {
@@ -532,7 +540,7 @@ class CashierSessionReportService {
           }
         }
 
-        for (final l in allLocalMapped) {
+        for (final l in validLocalMapped) {
           final key = buildKey(l);
           final serverItem = mergedByKey[key];
 
@@ -605,8 +613,11 @@ class CashierSessionReportService {
     );
 
     // Hitung total data di DB lokal untuk meta pagination
-    final countQuery = db.selectOnly(db.cashierSessionLocal)
-      ..addColumns([db.cashierSessionLocal.id.count()]);
+    final countQuery =
+        db.selectOnly(db.cashierSessionLocal)
+          ..addColumns([db.cashierSessionLocal.id.count()])
+          ..where(db.cashierSessionLocal.userId.equals(user.id));
+
     final totalLocal =
         await countQuery
             .map((row) => row.read(db.cashierSessionLocal.id.count()))
@@ -799,6 +810,14 @@ class CashierSessionReportService {
     dynamic local, // Ini adalah row dari CashierSessionLocal
     User? currentUser,
   ) async {
+    // ✅ FIX: Validasi bahwa row ini memang milik currentUser
+    // Ini safety net — seharusnya tidak pernah terjadi setelah query difilter
+    if (currentUser != null && local.userId != null) {
+      if (local.userId != currentUser.id) {
+        return {}; // Buang data yang bukan milik user ini
+      }
+    }
+
     late List<Map<String, dynamic>> transactionList;
 
     try {
@@ -823,20 +842,26 @@ class CashierSessionReportService {
       // Mapping hasil query Drift ke List Map JSON
       final List<Map<String, dynamic>> movementsList =
           movements.map((m) {
-            return {
-              'id': m.serverId ?? 0,
-              'local_id': m.localId,
-              'type': m.type,
-              'category': m.category,
-              'amount': m.amount,
-              'description': m.description,
-              'receipt_image': m.receiptImage,
-              'local_image_path':
-                  m.localImagePath, // Path lokal untuk display offline
-              'created_at': m.createdAt.toIso8601String(),
-              'is_synced': m.isSynced,
-            };
-          }).toList();
+              return {
+                'id': m.serverId ?? 0,
+                'local_id': m.localId,
+                'type': m.type,
+                'category': m.category,
+                'amount': m.amount,
+                'description': m.description,
+                'receipt_image': m.receiptImage,
+                'local_image_path':
+                    m.localImagePath, // Path lokal untuk display offline
+                'created_at': m.createdAt.toIso8601String(),
+                'is_synced': m.isSynced,
+                'user_name': currentUser?.name ?? 'Kasir Lokal',
+              };
+            }).toList()
+            ..sort(
+              (a, b) => DateTime.parse(
+                a['created_at'] as String,
+              ).compareTo(DateTime.parse(b['created_at'] as String)),
+            );
       // ------------------------------
 
       // 2. Hitung durasi jam

@@ -839,10 +839,7 @@ class _CashierSessionReportDetailPageState
                   height: 120,
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
-                      colors: [
-                        Colors.red.shade50,
-                        Colors.orange.shade50,
-                      ],
+                      colors: [Colors.red.shade50, Colors.orange.shade50],
                     ),
                     shape: BoxShape.circle,
                     boxShadow: [

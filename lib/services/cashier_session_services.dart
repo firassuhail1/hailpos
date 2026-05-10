@@ -306,51 +306,6 @@ class CashierSessionServices {
     }
   }
 
-  // Future<Map<String, dynamic>> closeCashier(
-  //   int cashierSessionId,
-  //   String endingCashAmount,
-  // ) async {
-  //   final headers = await services.getAuthHeaders();
-  //   final cashier_session = await getCashierSession();
-  //   final outlet = await services.getOutlet();
-
-  //   var url = Uri.parse('${services.baseUrl}/close-cashier');
-
-  //   try {
-  //     final response = await http.post(
-  //       url,
-  //       body: jsonEncode({
-  //         'cashier_session_id': cashier_session?.id,
-  //         'outlet_id': outlet?.id,
-  //         'ending_cash_amount': endingCashAmount,
-  //       }),
-  //       headers: headers,
-  //     );
-
-  //     if (response.statusCode == 200 || response.statusCode == 201) {
-  //       final responseData = json.decode(response.body);
-
-  //       return {
-  //         'success': responseData['success'] ?? true,
-  //         'message':
-  //             responseData['message'] ?? 'Berhasil melakukan tutup kasir.',
-  //         'data': responseData['data'], // ✅ Ambil data lengkap
-  //         'warning': responseData['warning'], // ✅ Ambil warning (bisa null)
-  //       };
-  //     } else {
-  //       final errorData = json.decode(response.body);
-  //       print('Error response: ${response.body}');
-  //       return {
-  //         'success': false,
-  //         'message': errorData['message'] ?? 'Gagal menutup kasir',
-  //       };
-  //     }
-  //   } catch (e) {
-  //     print('Error during closeCashier API call: $e');
-  //     return {'success': false, 'message': 'Terjadi kesalahan koneksi: $e'};
-  //   }
-  // }
-
   Future<Map<String, dynamic>> closeCashier(
     String endingCashAmount,
     CashierSession session,
@@ -999,14 +954,12 @@ class CashierSessionServices {
           )
           .timeout(const Duration(seconds: 10));
 
-      print('Response pull sessions: ${response.body}');
-
       if (response.statusCode == 200) {
         final jsonData = jsonDecode(response.body);
         final sessionData = jsonData['data'];
         if (sessionData == null) return;
 
-        // ✅ Update field summary di CashierSessionLocal dari response server
+        // ✅ Update summary sesi dari server
         await (db.update(db.cashierSessionLocal)
           ..where((t) => t.localId.equals(localId ?? ''))).write(
           CashierSessionLocalCompanion(
@@ -1032,23 +985,42 @@ class CashierSessionServices {
           ),
         );
 
-        // Save transactions
+        // ✅ Save transaksi
         final List<dynamic>? txList = sessionData['transaksi'];
         if (txList != null) {
           for (var t in txList) {
-            final itemJson = jsonEncode(t['items'] ?? []);
+            // Cek key items — server bisa return 'items' atau 'transaction_details'
+            final rawItems =
+                t['items'] ?? t['transaction_details'] ?? t['details'] ?? [];
+            final itemJson = jsonEncode(rawItems);
+
+            print(
+              '🧾 Transaksi ${t['transaction_code']}: ${(rawItems as List).length} items',
+            );
+
             try {
-              await db
-                  .into(db.transactionsLocal)
-                  .insert(
-                    TransactionsLocalCompanion.insert(
-                      transactionCode: t['transaction_code'] ?? '',
-                      id: Value(t['id']),
-                      cashierSessionId: sessionData['id'],
-                      cashierSessionLocalId: Value(localId ?? ''),
-                      outletId: sessionData['outlet_id'],
-                      userId: Value(sessionData['user_id']),
-                      orderType: t['order_type'] ?? 'dine_in',
+              // ✅ FIX: Cek apakah transaksi sudah ada di lokal
+              final existing =
+                  await (db.select(db.transactionsLocal)..where(
+                    (r) =>
+                        r.transactionCode.equals(t['transaction_code'] ?? ''),
+                  )).getSingleOrNull();
+
+              if (existing != null) {
+                // ✅ FIX: Sudah ada tapi mungkin itemsJson kosong — update itemsJson-nya
+                final existingItems =
+                    jsonDecode(existing.itemsJson ?? '[]') as List;
+                if (existingItems.isEmpty && (rawItems as List).isNotEmpty) {
+                  print(
+                    '🔄 Update itemsJson untuk transaksi ${t['transaction_code']}',
+                  );
+                  await (db.update(db.transactionsLocal)..where(
+                    (r) =>
+                        r.transactionCode.equals(t['transaction_code'] ?? ''),
+                  )).write(
+                    TransactionsLocalCompanion(
+                      itemsJson: Value(itemJson),
+                      // Update field lain yang mungkin belum lengkap
                       subtotal: Value(
                         double.tryParse(t['subtotal']?.toString() ?? '0') ?? 0,
                       ),
@@ -1065,17 +1037,14 @@ class CashierSessionServices {
                             ) ??
                             0,
                       ),
-                      totalAmount:
-                          double.tryParse(
-                            t['total_amount']?.toString() ?? '0',
-                          ) ??
-                          0,
-                      paymentMethod: t['payment_method'] ?? 'cash',
-                      amountPaid:
-                          double.tryParse(
-                            t['amount_paid']?.toString() ?? '0',
-                          ) ??
-                          0,
+                      totalAmount: Value(
+                        double.tryParse(t['total_amount']?.toString() ?? '0') ??
+                            0,
+                      ),
+                      amountPaid: Value(
+                        double.tryParse(t['amount_paid']?.toString() ?? '0') ??
+                            0,
+                      ),
                       changeAmount: Value(
                         double.tryParse(
                               t['change_amount']?.toString() ?? '0',
@@ -1083,24 +1052,93 @@ class CashierSessionServices {
                             0,
                       ),
                       status: Value(t['status'] ?? 'completed'),
-                      itemsJson: itemJson,
-                      createdAt: DateTime.parse(t['created_at']),
-                      updatedAt: DateTime.parse(t['updated_at']),
+                      updatedAt: Value(DateTime.parse(t['updated_at'])),
                     ),
-                    mode: InsertMode.insertOrIgnore, // skip kalau sudah ada
                   );
+                } else {
+                  print(
+                    '⏭️ Skip transaksi ${t['transaction_code']} — sudah ada & items lengkap',
+                  );
+                }
+              } else {
+                // ✅ Belum ada — insert baru
+                await db
+                    .into(db.transactionsLocal)
+                    .insert(
+                      TransactionsLocalCompanion.insert(
+                        transactionCode: t['transaction_code'] ?? '',
+                        id: Value(t['id']),
+                        cashierSessionId: sessionData['id'],
+                        cashierSessionLocalId: Value(localId ?? ''),
+                        outletId: sessionData['outlet_id'],
+                        userId: Value(sessionData['user_id']),
+                        orderType: t['order_type'] ?? 'dine_in',
+                        subtotal: Value(
+                          double.tryParse(t['subtotal']?.toString() ?? '0') ??
+                              0,
+                        ),
+                        discount: Value(
+                          double.tryParse(t['discount']?.toString() ?? '0') ??
+                              0,
+                        ),
+                        taxAmount: Value(
+                          double.tryParse(t['tax_amount']?.toString() ?? '0') ??
+                              0,
+                        ),
+                        serviceChargeAmount: Value(
+                          double.tryParse(
+                                t['service_charge_amount']?.toString() ?? '0',
+                              ) ??
+                              0,
+                        ),
+                        totalAmount:
+                            double.tryParse(
+                              t['total_amount']?.toString() ?? '0',
+                            ) ??
+                            0,
+                        paymentMethod: t['payment_method'] ?? 'cash',
+                        amountPaid:
+                            double.tryParse(
+                              t['amount_paid']?.toString() ?? '0',
+                            ) ??
+                            0,
+                        changeAmount: Value(
+                          double.tryParse(
+                                t['change_amount']?.toString() ?? '0',
+                              ) ??
+                              0,
+                        ),
+                        status: Value(t['status'] ?? 'completed'),
+                        itemsJson: itemJson,
+                        createdAt: DateTime.parse(t['created_at']),
+                        updatedAt: DateTime.parse(t['updated_at']),
+                      ),
+                    );
+                print('✅ Insert transaksi ${t['transaction_code']}');
+              }
             } catch (e) {
-              print('Skip transaksi ${t['transaction_code']}: $e');
+              print('⚠️ Error transaksi ${t['transaction_code']}: $e');
             }
           }
-          print('✅ ${txList.length} transaksi berhasil disimpan.');
+          print('✅ ${txList.length} transaksi selesai diproses.');
         }
 
-        // Save cash movements
+        // ✅ Save cash movements
         final List<dynamic>? cmList = sessionData['cash_movement'];
         if (cmList != null) {
           for (var cm in cmList) {
             try {
+              final existing =
+                  await (db.select(db.cashMovementsLocal)..where(
+                    (r) =>
+                        r.localId.equals(cm['local_id'] ?? cm['id'].toString()),
+                  )).getSingleOrNull();
+
+              if (existing != null) {
+                print('⏭️ Skip cash movement ${cm['id']} — sudah ada');
+                continue;
+              }
+
               await db
                   .into(db.cashMovementsLocal)
                   .insert(
@@ -1119,17 +1157,17 @@ class CashierSessionServices {
                       isSynced: const Value(true),
                       createdAt: DateTime.parse(cm['created_at']),
                     ),
-                    mode: InsertMode.insertOrIgnore,
                   );
+              print('✅ Insert cash movement ${cm['id']}');
             } catch (e) {
-              print('Skip cash movement ${cm['id']}: $e');
+              print('⚠️ Error cash movement ${cm['id']}: $e');
             }
           }
-          print('✅ ${cmList.length} cash movement berhasil disimpan.');
+          print('✅ ${cmList.length} cash movement selesai diproses.');
         }
       }
     } catch (e) {
-      print('Error pullClosedSessionRelations: $e');
+      print('Error pullSessionRelations: $e');
     }
   }
 
@@ -1137,7 +1175,13 @@ class CashierSessionServices {
   /// Dipanggil saat device online
   Future<void> validateLocalSessionStatus() async {
     try {
-      final localSession = await db.getActiveSession();
+      // Ambil userId dulu dari storage
+      final userJson = await storage.read(key: '_user');
+      if (userJson == null) return;
+      final userId = jsonDecode(userJson)['id'] as int?;
+      if (userId == null) return;
+
+      final localSession = await db.getActiveSession(userId: userId);
 
       // Hanya validasi sesi yang datang dari server (isSynced: true)
       if (localSession == null || !localSession.isSynced) return;

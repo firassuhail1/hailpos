@@ -4,6 +4,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -559,7 +560,6 @@ class SalesReportService {
 
     // ============================================================
     // JALUR OFFLINE
-    // Hanya masuk sini jika SocketException atau TimeoutException
     // ============================================================
     print('cashier session local id : $cashierSessionLocalId');
 
@@ -569,8 +569,6 @@ class SalesReportService {
             ? DateTime.tryParse(endDate)?.add(const Duration(days: 1))
             : null;
 
-    // Query utama dengan filter & pagination
-    // Query utama — tambahkan filter status
     final driftQuery = db.select(db.transactionsLocal)..where((t) {
       var expression = t.outletId.equals(outlet_id);
       if (start != null)
@@ -580,7 +578,6 @@ class SalesReportService {
       if (status != null) {
         expression = expression & t.status.equals(status);
       } else {
-        // ✅ Kalau tidak ada filter status, exclude cancelled dan open yang belum dibayar
         expression = expression & t.status.isNotIn(['cancelled', 'expired']);
       }
       if (paymentMethod != null)
@@ -596,23 +593,73 @@ class SalesReportService {
 
     final localTrxs = await driftQuery.get();
 
+    print(
+      '🔍 Query lokal: cashierSessionLocalId=$cashierSessionLocalId, outletId=$outlet_id',
+    );
+    print('📊 Hasil query lokal: ${localTrxs.length} transaksi');
+
+    // ✅ FIX: Jika lokal kosong, fallback ke server
+    if (localTrxs.isEmpty) {
+      print('📭 Data lokal kosong, coba fallback ke server...');
+      bool hasInternet = await InternetConnection().hasInternetAccess;
+      if (hasInternet) {
+        print('🌐 Ada internet, retry ke server...');
+        try {
+          final queryParams = {
+            'outlet_id': outlet_id.toString(),
+            if (user != null) 'user_id': user.id.toString(),
+            if (cashierSessionId != null)
+              'cashier_session_id': cashierSessionId.toString(),
+            if (startDate != null) 'start_date': startDate,
+            if (endDate != null) 'end_date': endDate,
+            if (status != null) 'status': status,
+            if (paymentMethod != null) 'payment_method': paymentMethod,
+            if (search != null) 'search': search,
+            'per_page': perPage.toString(),
+            'page': page.toString(),
+            'type': type,
+          };
+
+          final uri = Uri.parse(
+            '$baseUrl/cashier/reports/sales/transactions',
+          ).replace(queryParameters: queryParams);
+
+          final response = await http.get(
+            uri,
+            headers: await services.getAuthHeaders(),
+          );
+
+          if (response.statusCode == 200) {
+            final data = jsonDecode(response.body);
+            if (data['success']) {
+              print('✅ Fallback ke server berhasil.');
+              final combinedData = {
+                'data': data['data']['data'],
+                'pagination': data['data']['pagination'],
+                'summary': data['summary'],
+              };
+              return TransactionListResponse.fromJson(combinedData);
+            }
+          }
+        } catch (e) {
+          print('⚠️ Fallback ke server gagal: $e');
+        }
+      }
+    }
+
     // Jahit hasil — termasuk data refund dari lokal
     List<Map<String, dynamic>> mappedResults = [];
 
     for (var trx in localTrxs) {
-      // Ambil items transaksi
       final items =
           await (db.select(db.transactionItemsLocal)..where(
             (it) => it.transactionCode.equals(trx.transactionCode),
           )).get();
 
-      // Ambil outlet info
       final outletData =
           await (db.select(db.outletsLocal)
             ..where((o) => o.id.equals(trx.outletId))).getSingleOrNull();
 
-      // ===== REFUND: Ambil total refund dari refundsLocal =====
-      // Hanya hitung refund yang approved atau completed
       final refunds =
           await (db.select(db.refundsLocal)..where(
             (r) =>
@@ -625,11 +672,8 @@ class SalesReportService {
         (sum, r) => sum + r.totalRefundAmount,
       );
 
-      // Hitung net amount setelah refund
       final double netTotalAmount = trx.totalAmount - totalRefundAmount;
 
-      // Hitung net cost yang ikut berkurang karena refund
-      // (proporsi refund terhadap total amount)
       double totalRefundCost = 0.0;
       for (var refund in refunds) {
         final refundItems =
@@ -649,7 +693,6 @@ class SalesReportService {
         'id': trx.id,
         'transaction_code': trx.transactionCode,
         'cashier_name': user?.name ?? "Kasir Lokal",
-        // Net amount setelah dikurangi refund
         'total_amount': netTotalAmount < 0 ? 0.0 : netTotalAmount,
         'gross_profit': netGrossProfit < 0 ? 0.0 : netGrossProfit,
         'payment_method': trx.paymentMethod,
@@ -671,7 +714,6 @@ class SalesReportService {
     if (end != null)
       countExpr =
           countExpr & db.transactionsLocal.createdAt.isSmallerThanValue(end);
-    // ✅ Filter status
     if (status != null) {
       countExpr = countExpr & db.transactionsLocal.status.equals(status);
     } else {
@@ -701,15 +743,12 @@ class SalesReportService {
 
     final lastPage = totalCount == 0 ? 1 : (totalCount / perPage).ceil();
 
-    // Hitung summary dari SEMUA transaksi (tanpa pagination)
-    // Summary query — tambahkan filter yang sama
     final summaryQuery = db.select(db.transactionsLocal)..where((t) {
       var expression = t.outletId.equals(outlet_id);
       if (start != null)
         expression = expression & t.createdAt.isBiggerOrEqualValue(start);
       if (end != null)
         expression = expression & t.createdAt.isSmallerThanValue(end);
-      // ✅ Filter status
       if (status != null) {
         expression = expression & t.status.equals(status);
       } else {
@@ -725,7 +764,6 @@ class SalesReportService {
 
     final allTrxs = await summaryQuery.get();
 
-    // Hitung summary dengan mempertimbangkan refund
     final int totalTransactions = allTrxs.length;
     final int completedCount =
         allTrxs.where((t) => t.status == 'completed').length;
@@ -733,7 +771,6 @@ class SalesReportService {
         allTrxs.where((t) => t.status == 'cancelled').length;
     final int pendingCount = allTrxs.where((t) => t.status == 'pending').length;
 
-    // Untuk summary, hitung net sales dengan refund
     double totalSales = 0.0;
     double totalProfit = 0.0;
 
@@ -829,10 +866,9 @@ class SalesReportService {
 
     if (trx == null) throw Exception("Transaksi tidak ditemukan di lokal.");
 
-    final items =
-        await (db.select(
-          db.transactionItemsLocal,
-        )..where((it) => it.transactionCode.equals(trx.transactionCode))).get();
+    // ✅ FIX: Baca items dari itemsJson, bukan dari transactionItemsLocal yang kosong
+    final List<dynamic> rawItems = jsonDecode(trx.itemsJson);
+    print('📦 Items dari itemsJson: ${rawItems.length} item(s)');
 
     // Ambil semua refund untuk transaksi ini (approved/completed)
     final localRefunds =
@@ -849,8 +885,6 @@ class SalesReportService {
 
     // ============================================================
     // Bangun map: "productName__variantName" → list refund_items
-    // Struktur SAMA PERSIS dengan response server PHP:
-    // $item->refundItems (with refund relation)
     // ============================================================
     final Map<String, List<Map<String, dynamic>>> refundItemsByKey = {};
 
@@ -863,7 +897,6 @@ class SalesReportService {
         final key = '${ri.productName}__${ri.variantName ?? ''}';
         refundItemsByKey.putIfAbsent(key, () => []);
 
-        // Struktur ini SAMA dengan $item->refundItems->refund dari server
         refundItemsByKey[key]!.add({
           'id': ri.serverId ?? ri.id,
           'refund_id': refund.serverId ?? refund.id,
@@ -878,9 +911,9 @@ class SalesReportService {
           'original_payment_method': refund.originalPaymentMethod,
           'refund_payment_method': refund.refundPaymentMethod,
           'restock_inventory': refund.restockInventory,
-          'reason': refund.reason ?? '', // null → ''
+          'reason': refund.reason ?? '',
           'status': refund.status,
-          'rejection_reason': refund.rejectionReason ?? '', // null → ''
+          'rejection_reason': refund.rejectionReason ?? '',
           'approved_at': refund.approvedAt?.toIso8601String() ?? '',
           'completed_at': refund.completedAt?.toIso8601String() ?? '',
           'refund_quantity': ri.refundQuantity,
@@ -889,7 +922,6 @@ class SalesReportService {
           'subtotal': ri.subtotal,
           'created_at': refund.createdAt.toIso8601String(),
           'updated_at': refund.updatedAt.toIso8601String(),
-          // Nested 'refund' — sama dengan eager load refundItems.refund di server
           'refund': {
             'id': refund.serverId ?? refund.id,
             'refund_code': refund.refundCode,
@@ -912,7 +944,7 @@ class SalesReportService {
       }
     }
 
-    // Bangun list 'refunds' — sama dengan $transaction->refunds dari server
+    // Bangun list 'refunds'
     final List<Map<String, dynamic>> refundsList = [];
     for (var refund in localRefunds) {
       final refundItems =
@@ -935,9 +967,9 @@ class SalesReportService {
         'original_payment_method': refund.originalPaymentMethod,
         'refund_payment_method': refund.refundPaymentMethod,
         'restock_inventory': refund.restockInventory,
-        'reason': refund.reason ?? '', // null → ''
+        'reason': refund.reason ?? '',
         'status': refund.status,
-        'rejection_reason': refund.rejectionReason ?? '', // null → ''
+        'rejection_reason': refund.rejectionReason ?? '',
         'approved_at': refund.approvedAt?.toIso8601String() ?? '',
         'completed_at': refund.completedAt?.toIso8601String() ?? '',
         'created_at': refund.createdAt.toIso8601String(),
@@ -950,16 +982,13 @@ class SalesReportService {
                     'refund_id': refund.serverId ?? refund.id,
                     'transaction_item_id': ri.transactionItemId,
                     'product_name': ri.productName,
-                    'variant_name': ri.variantName ?? '', // null → ''
+                    'variant_name': ri.variantName ?? '',
                     'refund_quantity': ri.refundQuantity,
                     'original_quantity': ri.originalQuantity,
                     'price_per_unit': ri.pricePerUnit,
                     'subtotal': ri.subtotal,
-                    'created_at':
-                        ri.createdAt.toIso8601String(), // ← ini yang hilang
-                    'updated_at':
-                        ri.updatedAt.toIso8601String(), // ← ini yang hilang
-                    // RefundItem butuh relasi 'refund' juga
+                    'created_at': ri.createdAt.toIso8601String(),
+                    'updated_at': ri.updatedAt.toIso8601String(),
                     'refund': {
                       'id': refund.serverId ?? refund.id,
                       'refund_code': refund.refundCode,
@@ -973,10 +1002,9 @@ class SalesReportService {
                       'tax_refund': refund.taxRefund,
                       'service_charge_refund': refund.serviceChargeRefund,
                       'restock_inventory': refund.restockInventory,
-                      'reason': refund.reason ?? '', // null → ''
+                      'reason': refund.reason ?? '',
                       'status': refund.status,
-                      'rejection_reason':
-                          refund.rejectionReason ?? '', // null → ''
+                      'rejection_reason': refund.rejectionReason ?? '',
                       'approved_at': refund.approvedAt?.toIso8601String() ?? '',
                       'completed_at':
                           refund.completedAt?.toIso8601String() ?? '',
@@ -992,13 +1020,12 @@ class SalesReportService {
       });
     }
 
-    // Net values — sama dengan kalkulasi server
+    // Net values
     final double netTotalAmount = (trx.totalAmount - totalRefundAmount).clamp(
       0.0,
       double.infinity,
     );
-    final double netTotalCost =
-        trx.totalCost; // simplified, server juga kurangi refund cost
+    final double netTotalCost = trx.totalCost;
     final double netGrossProfit = (netTotalAmount - netTotalCost).clamp(
       0.0,
       double.infinity,
@@ -1006,13 +1033,32 @@ class SalesReportService {
     final double profitMargin =
         netTotalAmount > 0 ? (netGrossProfit / netTotalAmount) * 100 : 0.0;
 
+    // ✅ FIX: Build items dari rawItems (itemsJson), bukan dari transactionItemsLocal
+    final List<Map<String, dynamic>> itemsForDetail =
+        rawItems.map((item) {
+          final key = '${item['product_name']}__${item['variant_name'] ?? ''}';
+          return {
+            'product_name': item['product_name'],
+            'variant_name': item['variant_name'],
+            'sku': item['sku'],
+            'quantity': item['quantity'],
+            'unit_of_measure': item['unit_of_measure'] ?? 'pcs',
+            'selling_price': item['selling_price'],
+            'cost_price': item['cost_price'] ?? 0,
+            'subtotal': item['subtotal'],
+            'discount_amount': item['discount_amount'] ?? 0.0,
+            'promo_discount_amount': item['promo_discount_amount'] ?? 0.0,
+            'promotion': null,
+            'refund_items': refundItemsByKey[key] ?? [],
+          };
+        }).toList();
+
     return TransactionDetail.fromJson({
       ...trx.toJson(),
       'id': trx.id,
       'transaction_code': trx.transactionCode,
       'cashier_name': user?.name ?? 'Kasir Lokal',
       'order_type': trx.orderType,
-      // 'queue_number': trx.queueNumber ?? '-',
       'subtotal': trx.subtotal,
       'discount': trx.discount,
       'tax': trx.taxAmount,
@@ -1028,26 +1074,8 @@ class SalesReportService {
       'total_refund_amount': totalRefundAmount,
       'created_at': trx.createdAt.toIso8601String(),
       'refunds': refundsList,
-      // items dengan refund_items ter-inject per item
-      'items':
-          items.map((i) {
-            final key = '${i.productName}__${i.variantName ?? ''}';
-            return {
-              'product_name': i.productName,
-              'variant_name': i.variantName,
-              'sku': null,
-              'quantity': i.quantity,
-              'unit_of_measure': 'Pcs',
-              'selling_price': i.sellingPrice,
-              'cost_price': i.costPrice,
-              'subtotal': i.subtotal,
-              'discount_amount': 0.0,
-              'promo_discount_amount': 0.0,
-              'promotion': null,
-              // Sama persis dengan $item->refundItems dari server
-              'refund_items': refundItemsByKey[key] ?? [],
-            };
-          }).toList(),
+      // ✅ FIX: Gunakan itemsForDetail dari itemsJson
+      'items': itemsForDetail,
     });
   }
 
