@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:pos/pages/owner/screens/beranda/owner_dashboard.dart';
 import 'package:pos/pages/owner/screens/laporan/sales/owner_sales_report.dart';
 
 class HomePageOwner extends StatefulWidget {

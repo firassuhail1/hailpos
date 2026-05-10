@@ -182,12 +182,12 @@ class _CreateOpenNotaPageState extends State<CreateOpenNotaPage> {
         if (!mounted) return;
 
         // Print kitchen receipt (sama seperti metode pembayaran lain)
-        // await _printKitchenReceipt(result['data']['transaction'], outlet);
+        await _printKitchenReceipt(result['data']['transaction'], outlet);
 
         if (!mounted) return;
 
         // HAPUS atau KOMENTARI dulu Future.delayed untuk tes
-        // await Future.delayed(const Duration(milliseconds: 500));
+        await Future.delayed(const Duration(milliseconds: 500));
 
         print('DEBUG: Mengecek Mounted...');
         if (!mounted) {

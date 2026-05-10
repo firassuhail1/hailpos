@@ -1008,9 +1008,8 @@ class CashierSessionServices {
 
               if (existing != null) {
                 // ✅ FIX: Sudah ada tapi mungkin itemsJson kosong — update itemsJson-nya
-                final existingItems =
-                    jsonDecode(existing.itemsJson ?? '[]') as List;
-                if (existingItems.isEmpty && (rawItems as List).isNotEmpty) {
+                final existingItems = jsonDecode(existing.itemsJson) as List;
+                if (existingItems.isEmpty && (rawItems).isNotEmpty) {
                   print(
                     '🔄 Update itemsJson untuk transaksi ${t['transaction_code']}',
                   );
