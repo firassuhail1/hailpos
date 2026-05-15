@@ -36,7 +36,7 @@ class _ManagerApprovalPageState extends State<ManagerApprovalPage> {
       }
     } catch (e) {
       setState(() => _isLoading = false);
-      _showErrorSnackBar('Gagal memuat data: $e');
+      _showErrorSnackBar('Gagal memuat data, periksa koneksi anda');
     }
   }
 
@@ -367,7 +367,7 @@ class _ManagerApprovalPageState extends State<ManagerApprovalPage> {
       appBar: AppBar(
         elevation: 0,
         title: const Text(
-          'Persetujuan Manager',
+          'Persetujuan',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
         ),
         backgroundColor: Colors.cyan[600],

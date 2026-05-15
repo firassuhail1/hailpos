@@ -43,6 +43,10 @@ class _CashierSessionReportPerUserState
         context,
         listen: false,
       );
+
+      // ✅ Load Drift dulu — tidak ada await yang lama, langsung dapat data
+      await controller.initFromLocal();
+
       await controller.fetchCurrentSession();
       await controller.fetchInitialHistory();
     });

@@ -90,7 +90,7 @@ class _CreditDialogState extends State<CreditDialog> {
       setState(() => _loadingMethods = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal memuat metode pembayaran: $e'),
+          content: Text('Gagal memuat metode pembayaran, periksa koneksi anda'),
           backgroundColor: Colors.red,
         ),
       );

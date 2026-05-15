@@ -56,7 +56,7 @@ class _ReceivableDetailPageState extends State<ReceivableDetailPage> {
       });
     } catch (e) {
       setState(() => _isLoading = false);
-      _showErrorSnackBar('Gagal memuat detail: $e');
+      _showErrorSnackBar('Gagal memuat detail, periksa koneksi anda.');
     }
   }
 
@@ -855,7 +855,11 @@ class _ReceivablePaymentDialogState extends State<ReceivablePaymentDialog> {
       setState(() => _loadingMethods = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memuat metode pembayaran: $e')),
+          SnackBar(
+            content: Text(
+              'Gagal memuat metode pembayaran, periksan koneksi anda.',
+            ),
+          ),
         );
       }
     }

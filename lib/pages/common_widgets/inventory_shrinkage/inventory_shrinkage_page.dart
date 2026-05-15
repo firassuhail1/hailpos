@@ -63,15 +63,14 @@ class _InventoryShrinkagePageState extends State<InventoryShrinkagePage> {
         });
       }
     } catch (e) {
-      print('Error picking image: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Row(
+            content: const Row(
               children: [
                 Icon(Icons.error_outline, color: Colors.white),
                 SizedBox(width: 12),
-                Expanded(child: Text('Gagal mengambil foto: $e')),
+                Expanded(child: Text('Gagal mengambil foto. Coba lagi.')),
               ],
             ),
             backgroundColor: Colors.red[600],
@@ -79,7 +78,7 @@ class _InventoryShrinkagePageState extends State<InventoryShrinkagePage> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
-            margin: EdgeInsets.all(16),
+            margin: const EdgeInsets.all(16),
           ),
         );
       }
@@ -244,9 +243,9 @@ class _InventoryShrinkagePageState extends State<InventoryShrinkagePage> {
         SnackBar(
           content: Row(
             children: [
-              Icon(Icons.error_outline, color: Colors.white),
-              SizedBox(width: 12),
-              Expanded(child: Text('Error: $e')),
+              const Icon(Icons.error_outline, color: Colors.white),
+              const SizedBox(width: 12),
+              Expanded(child: Text(_getFriendlyError(e.toString()))),
             ],
           ),
           backgroundColor: Colors.red[600],
@@ -254,7 +253,7 @@ class _InventoryShrinkagePageState extends State<InventoryShrinkagePage> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          margin: EdgeInsets.all(16),
+          margin: const EdgeInsets.all(16),
         ),
       );
     } finally {
@@ -731,5 +730,17 @@ class _InventoryShrinkagePageState extends State<InventoryShrinkagePage> {
         ],
       ],
     );
+  }
+
+  String _getFriendlyError(String error) {
+    if (error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('ClientException')) {
+      return 'Tidak ada koneksi internet. Periksa jaringan Anda.';
+    }
+    if (error.contains('timeout') || error.contains('TimeoutException')) {
+      return 'Koneksi timeout. Coba lagi beberapa saat.';
+    }
+    return 'Terjadi kesalahan. Silakan coba lagi.';
   }
 }

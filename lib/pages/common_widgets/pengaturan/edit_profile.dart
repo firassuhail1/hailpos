@@ -216,7 +216,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
     } catch (e) {
       setState(() => _isLoading = false);
-      _showErrorSnackBar('Terjadi kesalahan: ${e.toString()}');
+      final isOffline =
+          e.toString().contains('SocketException') ||
+          e.toString().contains('Failed host lookup') ||
+          e.toString().contains('ClientException');
+
+      _showErrorSnackBar(
+        isOffline
+            ? 'Tidak ada koneksi internet. Periksa jaringan Anda.'
+            : 'Gagal menyimpan profil. Silakan coba lagi.',
+      );
     }
   }
 

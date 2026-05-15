@@ -989,7 +989,6 @@ class CashierSessionServices {
         final List<dynamic>? txList = sessionData['transaksi'];
         if (txList != null) {
           for (var t in txList) {
-            // Cek key items — server bisa return 'items' atau 'transaction_details'
             final rawItems =
                 t['items'] ?? t['transaction_details'] ?? t['details'] ?? [];
             final itemJson = jsonEncode(rawItems);
@@ -999,7 +998,6 @@ class CashierSessionServices {
             );
 
             try {
-              // ✅ FIX: Cek apakah transaksi sudah ada di lokal
               final existing =
                   await (db.select(db.transactionsLocal)..where(
                     (r) =>
@@ -1007,9 +1005,8 @@ class CashierSessionServices {
                   )).getSingleOrNull();
 
               if (existing != null) {
-                // ✅ FIX: Sudah ada tapi mungkin itemsJson kosong — update itemsJson-nya
                 final existingItems = jsonDecode(existing.itemsJson) as List;
-                if (existingItems.isEmpty && (rawItems).isNotEmpty) {
+                if (existingItems.isEmpty && rawItems.isNotEmpty) {
                   print(
                     '🔄 Update itemsJson untuk transaksi ${t['transaction_code']}',
                   );
@@ -1019,7 +1016,6 @@ class CashierSessionServices {
                   )).write(
                     TransactionsLocalCompanion(
                       itemsJson: Value(itemJson),
-                      // Update field lain yang mungkin belum lengkap
                       subtotal: Value(
                         double.tryParse(t['subtotal']?.toString() ?? '0') ?? 0,
                       ),
@@ -1060,7 +1056,6 @@ class CashierSessionServices {
                   );
                 }
               } else {
-                // ✅ Belum ada — insert baru
                 await db
                     .into(db.transactionsLocal)
                     .insert(
@@ -1115,6 +1110,12 @@ class CashierSessionServices {
                     );
                 print('✅ Insert transaksi ${t['transaction_code']}');
               }
+
+              // ✅ Populate transactionItemsLocal
+              await _saveTransactionItems(
+                transactionCode: t['transaction_code'] ?? '',
+                rawItems: rawItems,
+              );
             } catch (e) {
               print('⚠️ Error transaksi ${t['transaction_code']}: $e');
             }
@@ -1289,6 +1290,9 @@ class CashierSessionServices {
 
         for (var t in txList) {
           try {
+            final rawItems =
+                t['items'] ?? t['transaction_details'] ?? t['details'] ?? [];
+
             await db
                 .into(db.transactionsLocal)
                 .insert(
@@ -1313,7 +1317,7 @@ class CashierSessionServices {
                     amountPaid: _parseDouble(t['amount_paid']),
                     changeAmount: Value(_parseDouble(t['change_amount'])),
                     status: Value(t['status']?.toString() ?? 'completed'),
-                    itemsJson: jsonEncode(t['items'] ?? []),
+                    itemsJson: jsonEncode(rawItems),
                     createdAt:
                         _parseDateTime(t['created_at']) ?? DateTime.now(),
                     updatedAt:
@@ -1321,20 +1325,69 @@ class CashierSessionServices {
                   ),
                   mode: InsertMode.insertOrIgnore,
                 );
+
+            // ✅ Populate transactionItemsLocal
+            await _saveTransactionItems(
+              transactionCode: t['transaction_code']?.toString() ?? '',
+              rawItems: rawItems,
+            );
+
             print('✅ Transaksi ${t['transaction_code']} disimpan.');
           } catch (e) {
             print('⚠️ Skip transaksi ${t['transaction_code']}: $e');
           }
         }
 
-        // ✅ Update summary sesi setelah dapat transaksi baru
         await _updateSessionSummaryFromServer(serverId, localId);
-
         print('✅ ${txList.length} transaksi baru berhasil disimpan.');
       }
     } catch (e) {
       print('⚠️ pullNewTransactions error: $e');
     }
+  }
+
+  Future<void> _saveTransactionItems({
+    required String transactionCode,
+    required List<dynamic> rawItems,
+  }) async {
+    if (rawItems.isEmpty) return;
+
+    for (var item in rawItems) {
+      try {
+        await db
+            .into(db.transactionItemsLocal)
+            .insert(
+              TransactionItemsLocalCompanion.insert(
+                transactionCode: transactionCode,
+                productId: Value(_parseInt(item['product_id'])),
+                productVariantId: Value(_parseInt(item['product_variant_id'])),
+                productName:
+                    item['product_name']?.toString() ??
+                    item['nama_product']?.toString() ??
+                    '',
+                variantName: Value(item['variant_name']?.toString()),
+                basePrice: _parseDouble(item['base_price']),
+                sellingPrice: _parseDouble(item['selling_price']),
+                costPrice: Value(_parseDouble(item['cost_price'])),
+                quantity: _parseDouble(item['quantity']),
+                taxAmount: Value(_parseDouble(item['tax_amount'])),
+                serviceChargeAmount: Value(
+                  _parseDouble(item['service_charge_amount']),
+                ),
+                subtotal: _parseDouble(item['subtotal']),
+                totalAmount: Value(_parseDouble(item['total_amount'])),
+                createdAt: _parseDateTime(item['created_at']) ?? DateTime.now(),
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      } catch (e) {
+        print('⚠️ Error insert transaction item ${item['product_name']}: $e');
+      }
+    }
+
+    print(
+      '✅ ${rawItems.length} items disimpan untuk transaksi $transactionCode',
+    );
   }
 
   Future<void> _updateSessionSummaryFromServer(

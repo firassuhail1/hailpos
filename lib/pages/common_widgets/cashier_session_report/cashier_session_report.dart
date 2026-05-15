@@ -815,10 +815,49 @@ class _CashierSessionReportPageState extends State<CashierSessionReportPage> {
   }
 
   Widget _buildErrorView(CashierSessionReportController controller) {
+    final String error = controller.errorMessage ?? '';
+
+    final bool isOffline =
+        error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('NetworkException') ||
+        error.contains('ClientException');
+
+    final bool isTimeout =
+        error.contains('timeout') || error.contains('TimeoutException');
+
+    final String title;
+    final String message;
+    final IconData icon;
+    final Color iconColor;
+    final Color bgColor;
+
+    if (isOffline) {
+      title = 'Tidak Ada Koneksi Internet';
+      message = 'Periksa koneksi Wi-Fi atau data seluler Anda, lalu coba lagi.';
+      icon = Icons.wifi_off_rounded;
+      iconColor = Colors.orange[700]!;
+      bgColor = Colors.orange;
+    } else if (isTimeout) {
+      title = 'Koneksi Timeout';
+      message =
+          'Server terlalu lama merespons. Periksa koneksi Anda lalu coba lagi.';
+      icon = Icons.timer_off_rounded;
+      iconColor = Colors.orange[700]!;
+      bgColor = Colors.orange;
+    } else {
+      title = 'Gagal Memuat Data';
+      message =
+          'Terjadi kesalahan pada server. Silakan coba beberapa saat lagi.';
+      icon = Icons.cloud_off_rounded;
+      iconColor = Colors.red[400]!;
+      bgColor = Colors.red;
+    }
+
     return Center(
       child: Container(
-        margin: EdgeInsets.all(32),
-        padding: EdgeInsets.all(24),
+        margin: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(28),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
@@ -826,7 +865,7 @@ class _CashierSessionReportPageState extends State<CashierSessionReportPage> {
             BoxShadow(
               color: Colors.black.withOpacity(0.05),
               blurRadius: 10,
-              offset: Offset(0, 4),
+              offset: const Offset(0, 4),
             ),
           ],
         ),
@@ -834,43 +873,48 @@ class _CashierSessionReportPageState extends State<CashierSessionReportPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.red[50],
+                color: bgColor.withOpacity(0.08),
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                Icons.error_outline,
-                size: 48,
-                color: Colors.red[400],
-              ),
+              child: Icon(icon, size: 52, color: iconColor),
             ),
-            SizedBox(height: 16),
+            const SizedBox(height: 20),
             Text(
-              'Gagal Memuat Data',
+              title,
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
                 color: Colors.grey[800],
               ),
-            ),
-            SizedBox(height: 8),
-            Text(
-              controller.errorMessage ?? 'Terjadi kesalahan',
-              style: TextStyle(color: Colors.grey[600]),
               textAlign: TextAlign.center,
             ),
-            SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: controller.refresh,
-              icon: Icon(Icons.refresh),
-              label: Text('Coba Lagi'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryCyan,
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+            const SizedBox(height: 10),
+            Text(
+              message,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[500],
+                height: 1.5,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 28),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: controller.refresh,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Coba Lagi'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryCyan,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 0,
                 ),
               ),
             ),

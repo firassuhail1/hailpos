@@ -461,6 +461,7 @@
 //   });
 // }
 
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:drift/drift.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
@@ -822,7 +823,6 @@ Future<void> _aggregateItemsFromLocal({
   required Map<String, AggregatedItem> aggregatedItems,
   required Set<String> processedCodes,
 }) async {
-  // 1. Ambil semua transaksi completed untuk sesi ini
   final transactions =
       await (db.select(db.transactionsLocal)..where((t) {
         return t.cashierSessionLocalId.equals(cashierSessionLocalId) &
@@ -832,70 +832,165 @@ Future<void> _aggregateItemsFromLocal({
   print("📱 Found ${transactions.length} local transactions");
 
   for (var trx in transactions) {
-    // 2. Catat transactionCode agar online fetch bisa skip ini (hindari double count)
     processedCodes.add(trx.transactionCode);
 
-    // 3. Ambil semua item untuk transaksi ini
-    final items =
+    // ✅ Coba dari transactionItemsLocal dulu
+    final itemsFromTable =
         await (db.select(
           db.transactionItemsLocal,
         )..where((it) => it.transactionCode.equals(trx.transactionCode))).get();
 
-    for (var item in items) {
-      // 4. Build display name: "Katsu - BBQ" atau "Katsu" jika tidak ada variant
-      final displayName =
-          item.variantName != null && item.variantName!.isNotEmpty
-              ? '${item.productName} - ${item.variantName}'
-              : item.productName;
+    print(
+      "📱 Transaksi ${trx.transactionCode}: "
+      "${itemsFromTable.length} items dari tabel, "
+      "itemsJson length: ${(jsonDecode(trx.itemsJson) as List).length}",
+    );
 
-      final itemKey = displayName.toLowerCase().trim();
+    if (itemsFromTable.isNotEmpty) {
+      // ✅ Jalur 1: Dari tabel transactionItemsLocal
+      for (var item in itemsFromTable) {
+        final displayName =
+            item.variantName != null && item.variantName!.isNotEmpty
+                ? '${item.productName} - ${item.variantName}'
+                : item.productName;
 
-      // 5. Akumulasi qty dan harga
-      if (aggregatedItems.containsKey(itemKey)) {
-        aggregatedItems[itemKey]!.quantity += item.quantity;
-        aggregatedItems[itemKey]!.totalPrice += item.subtotal;
-      } else {
-        aggregatedItems[itemKey] = AggregatedItem(
-          displayName: displayName,
-          quantity: item.quantity,
-          totalPrice: item.subtotal,
-        );
-      }
+        final itemKey = displayName.toLowerCase().trim();
 
-      // 6. Hitung refund untuk item ini dari tabel lokal
-      try {
-        final refundRows =
-            await (db.select(db.refundItemsLocal).join([
-              innerJoin(
-                db.refundsLocal,
-                db.refundsLocal.id.equalsExp(db.refundItemsLocal.refundLocalId),
-              ),
-            ])..where(
-              db.refundItemsLocal.transactionCode.equals(trx.transactionCode) &
-                  db.refundItemsLocal.productName.equals(item.productName) &
-                  (item.variantName != null && item.variantName!.isNotEmpty
-                      ? db.refundItemsLocal.variantName.equals(
-                        item.variantName!,
-                      )
-                      : db.refundItemsLocal.variantName.isNull()) &
-                  db.refundsLocal.status.isIn(['approved', 'completed']),
-            )).get();
-
-        for (var row in refundRows) {
-          final ri = row.readTable(db.refundItemsLocal);
-          aggregatedItems[itemKey]!.refundedQuantity += ri.refundQuantity;
-          aggregatedItems[itemKey]!.refundedAmount += ri.subtotal;
-        }
-
-        if (refundRows.isNotEmpty) {
-          print(
-            "♻️ Refund ditemukan untuk '${item.productName}': "
-            "${aggregatedItems[itemKey]!.refundedQuantity}x "
-            "= ${_formatCurrency(aggregatedItems[itemKey]!.refundedAmount)}",
+        if (aggregatedItems.containsKey(itemKey)) {
+          aggregatedItems[itemKey]!.quantity += item.quantity;
+          aggregatedItems[itemKey]!.totalPrice += item.subtotal;
+        } else {
+          aggregatedItems[itemKey] = AggregatedItem(
+            displayName: displayName,
+            quantity: item.quantity,
+            totalPrice: item.subtotal,
           );
         }
+
+        // Hitung refund dari tabel lokal
+        try {
+          final refundRows =
+              await (db.select(db.refundItemsLocal).join([
+                innerJoin(
+                  db.refundsLocal,
+                  db.refundsLocal.id.equalsExp(
+                    db.refundItemsLocal.refundLocalId,
+                  ),
+                ),
+              ])..where(
+                db.refundItemsLocal.transactionCode.equals(
+                      trx.transactionCode,
+                    ) &
+                    db.refundItemsLocal.productName.equals(item.productName) &
+                    (item.variantName != null && item.variantName!.isNotEmpty
+                        ? db.refundItemsLocal.variantName.equals(
+                          item.variantName!,
+                        )
+                        : db.refundItemsLocal.variantName.isNull()) &
+                    db.refundsLocal.status.isIn(['approved', 'completed']),
+              )).get();
+
+          for (var row in refundRows) {
+            final ri = row.readTable(db.refundItemsLocal);
+            aggregatedItems[itemKey]!.refundedQuantity += ri.refundQuantity;
+            aggregatedItems[itemKey]!.refundedAmount += ri.subtotal;
+          }
+
+          if (refundRows.isNotEmpty) {
+            print(
+              "♻️ Refund ditemukan untuk '${item.productName}': "
+              "${aggregatedItems[itemKey]!.refundedQuantity}x "
+              "= ${_formatCurrency(aggregatedItems[itemKey]!.refundedAmount)}",
+            );
+          }
+        } catch (e) {
+          print('⚠️ Error fetching local refund for ${item.productName}: $e');
+        }
+      }
+    } else {
+      // ✅ Jalur 2: Fallback dari itemsJson di transactionsLocal
+      print("⚠️ Fallback ke itemsJson untuk transaksi ${trx.transactionCode}");
+
+      try {
+        final List<dynamic> itemsJson = jsonDecode(trx.itemsJson);
+
+        if (itemsJson.isEmpty) {
+          print(
+            "⚠️ itemsJson juga kosong untuk transaksi ${trx.transactionCode}",
+          );
+          continue;
+        }
+
+        for (var item in itemsJson) {
+          final productName =
+              item['product_name']?.toString() ??
+              item['nama_product']?.toString() ??
+              '';
+          final variantName = item['variant_name']?.toString();
+
+          final displayName =
+              variantName != null && variantName.isNotEmpty
+                  ? '$productName - $variantName'
+                  : productName;
+
+          if (displayName.trim().isEmpty) continue;
+
+          final itemKey = displayName.toLowerCase().trim();
+          final qty = double.tryParse(item['quantity']?.toString() ?? '0') ?? 0;
+          final subtotal =
+              double.tryParse(item['subtotal']?.toString() ?? '0') ?? 0;
+
+          if (aggregatedItems.containsKey(itemKey)) {
+            aggregatedItems[itemKey]!.quantity += qty;
+            aggregatedItems[itemKey]!.totalPrice += subtotal;
+          } else {
+            aggregatedItems[itemKey] = AggregatedItem(
+              displayName: displayName,
+              quantity: qty,
+              totalPrice: subtotal,
+            );
+          }
+
+          // Coba hitung refund dari itemsJson juga
+          try {
+            final refundRows =
+                await (db.select(db.refundItemsLocal).join([
+                  innerJoin(
+                    db.refundsLocal,
+                    db.refundsLocal.id.equalsExp(
+                      db.refundItemsLocal.refundLocalId,
+                    ),
+                  ),
+                ])..where(
+                  db.refundItemsLocal.transactionCode.equals(
+                        trx.transactionCode,
+                      ) &
+                      db.refundItemsLocal.productName.equals(productName) &
+                      (variantName != null && variantName.isNotEmpty
+                          ? db.refundItemsLocal.variantName.equals(variantName)
+                          : db.refundItemsLocal.variantName.isNull()) &
+                      db.refundsLocal.status.isIn(['approved', 'completed']),
+                )).get();
+
+            for (var row in refundRows) {
+              final ri = row.readTable(db.refundItemsLocal);
+              aggregatedItems[itemKey]!.refundedQuantity += ri.refundQuantity;
+              aggregatedItems[itemKey]!.refundedAmount += ri.subtotal;
+            }
+
+            if (refundRows.isNotEmpty) {
+              print(
+                "♻️ Refund (fallback) ditemukan untuk '$productName': "
+                "${aggregatedItems[itemKey]!.refundedQuantity}x "
+                "= ${_formatCurrency(aggregatedItems[itemKey]!.refundedAmount)}",
+              );
+            }
+          } catch (e) {
+            print('⚠️ Error fetching refund (fallback) for $productName: $e');
+          }
+        }
       } catch (e) {
-        print('⚠️ Error fetching local refund for ${item.productName}: $e');
+        print("⚠️ Error parsing itemsJson untuk ${trx.transactionCode}: $e");
       }
     }
   }

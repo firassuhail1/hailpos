@@ -37,6 +37,8 @@ class _DetailManajemenProdukState extends State<DetailManajemenProduk>
   List<ProductVariant> variants = [];
   // List<ProductBundleItem> bundleItems = []; // Tambahkan ini
 
+  String? _variantError;
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +81,7 @@ class _DetailManajemenProdukState extends State<DetailManajemenProduk>
   void fetchVariants() async {
     setState(() {
       isLoadingVariants = true;
+      _variantError = null; // ✅ clear error
     });
 
     try {
@@ -90,6 +93,7 @@ class _DetailManajemenProdukState extends State<DetailManajemenProduk>
     } catch (e) {
       setState(() {
         isLoadingVariants = false;
+        _variantError = e.toString(); // ✅ simpan error
       });
     }
   }
@@ -892,6 +896,8 @@ class _DetailManajemenProdukState extends State<DetailManajemenProduk>
           children: [
             if (isLoadingVariants)
               _buildVariantLoadingState()
+            else if (_variantError != null)
+              _buildVariantErrorState() // ✅ tambah ini
             else if (variants.isEmpty)
               _buildVariantEmptyState()
             else
@@ -927,6 +933,85 @@ class _DetailManajemenProdukState extends State<DetailManajemenProduk>
             Text(
               'Memuat data variant...',
               style: TextStyle(color: Colors.grey.shade600, fontSize: 16),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVariantErrorState() {
+    final bool isOffline =
+        _variantError!.contains('SocketException') ||
+        _variantError!.contains('Failed host lookup') ||
+        _variantError!.contains('ClientException');
+
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.all(32),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.grey.shade200,
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isOffline ? Icons.wifi_off_rounded : Icons.cloud_off_rounded,
+                size: 48,
+                color: Colors.orange,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              isOffline ? 'Tidak Ada Koneksi' : 'Gagal Memuat Variant',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              isOffline
+                  ? 'Periksa koneksi internet Anda, lalu coba lagi.'
+                  : 'Terjadi kesalahan saat memuat data variant.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey.shade600,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: fetchVariants,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Coba Lagi'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.orange,
+                  side: BorderSide(color: Colors.orange.shade300),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
             ),
           ],
         ),

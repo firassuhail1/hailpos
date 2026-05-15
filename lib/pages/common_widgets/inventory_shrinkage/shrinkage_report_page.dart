@@ -90,24 +90,32 @@ class _ShrinkageReportPageState extends State<ShrinkageReportPage> {
         isLoading = false;
       });
     } catch (e) {
-      print('Error fetching report: $e');
       setState(() => isLoading = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [
-                Icon(Icons.error_outline, color: Colors.white),
-                SizedBox(width: 12),
-                Expanded(child: Text('Error: $e')),
+                const Icon(
+                  Icons.wifi_off_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(_getFriendlyError(e.toString()))),
               ],
             ),
-            backgroundColor: Colors.red[600],
+            backgroundColor: Colors.orange[700],
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
-            margin: EdgeInsets.all(16),
+            margin: const EdgeInsets.all(16),
+            action: SnackBarAction(
+              label: 'Coba Lagi',
+              textColor: Colors.white,
+              onPressed: _fetchShrinkageReport,
+            ),
           ),
         );
       }
@@ -1051,5 +1059,17 @@ class _ShrinkageReportPageState extends State<ShrinkageReportPage> {
         ),
       ],
     );
+  }
+
+  String _getFriendlyError(String error) {
+    if (error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('ClientException')) {
+      return 'Tidak ada koneksi internet. Periksa jaringan Anda.';
+    }
+    if (error.contains('timeout') || error.contains('TimeoutException')) {
+      return 'Koneksi timeout. Coba lagi beberapa saat.';
+    }
+    return 'Terjadi kesalahan. Silakan coba lagi.';
   }
 }

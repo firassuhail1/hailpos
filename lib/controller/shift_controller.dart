@@ -21,17 +21,20 @@ class ShiftController extends ChangeNotifier {
   // Statistics
   int get totalShifts => _templates.length;
 
-  int get morningShifts => _templates.where((shift) {
+  int get morningShifts =>
+      _templates.where((shift) {
         final hour = int.parse(shift.startTime.split(':')[0]);
         return hour >= 6 && hour < 12;
       }).length;
 
-  int get afternoonShifts => _templates.where((shift) {
+  int get afternoonShifts =>
+      _templates.where((shift) {
         final hour = int.parse(shift.startTime.split(':')[0]);
         return hour >= 12 && hour < 18;
       }).length;
 
-  int get nightShifts => _templates.where((shift) {
+  int get nightShifts =>
+      _templates.where((shift) {
         final hour = int.parse(shift.startTime.split(':')[0]);
         return hour >= 18 || hour < 6;
       }).length;
@@ -164,9 +167,10 @@ class ShiftController extends ChangeNotifier {
       headers['Content-Type'] = 'application/json';
 
       final isUpdating = oldTemplate != null;
-      final url = isUpdating
-          ? '${_services.baseUrl}/schedules/shift-templates/${oldTemplate.id}'
-          : '${_services.baseUrl}/schedules/shift-templates';
+      final url =
+          isUpdating
+              ? '${_services.baseUrl}/schedules/shift-templates/${oldTemplate.id}'
+              : '${_services.baseUrl}/schedules/shift-templates';
 
       // Convert TimeOfDay to string format H:i:s
       final String startTimeStr =
@@ -207,7 +211,8 @@ class ShiftController extends ChangeNotifier {
         return false;
       }
     } catch (e) {
-      _errorMessage = 'Terjadi kesalahan koneksi: $e';
+      _errorMessage =
+          'Terjadi kesalahan koneksi, periksa koneksi internet anda.';
       print('Error saving template: $e');
       notifyListeners();
       return false;
@@ -235,7 +240,8 @@ class ShiftController extends ChangeNotifier {
         return false;
       }
     } catch (e) {
-      _errorMessage = 'Terjadi kesalahan koneksi: $e';
+      _errorMessage =
+          'Terjadi kesalahan koneksi, periksa koneksi internet anda.';
       print('Error deleting template: $e');
       notifyListeners();
       return false;

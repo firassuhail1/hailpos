@@ -27,6 +27,8 @@ class CashierSessionReportController extends ChangeNotifier {
   List<CashierSession> _history = [];
   CashierSession? _currentSession;
 
+  bool _isInitialized = false;
+
   // Filter states
   DateTime? _startDate;
   DateTime? _endDate;
@@ -129,9 +131,16 @@ class CashierSessionReportController extends ChangeNotifier {
         return;
       }
 
-      print('ui : $e');
-      if (_sessions.isEmpty) {
-        _errorMessage = e.toString().replaceAll('Exception: ', '');
+      // if (_sessions.isEmpty) {
+      //   _errorMessage = e.toString().replaceAll('Exception: ', '');
+      // }
+
+      // ✅ Selalu set error, bukan hanya saat sessions kosong
+      _errorMessage = e.toString().replaceAll('Exception: ', '');
+
+      // ✅ Kosongkan data lama agar tidak menampilkan data stale
+      if (isRefresh) {
+        _sessions = [];
       }
     } finally {
       // ✅ Hanya update state jika versi masih relevan
@@ -421,6 +430,23 @@ class CashierSessionReportController extends ChangeNotifier {
       }
     }
     return false;
+  }
+
+  Future<void> initFromLocal() async {
+    if (_isInitialized) return;
+
+    try {
+      // Load dari Drift dulu sebelum apapun
+      final localSession = await _service.getLocalCurrentSession();
+      if (localSession != null) {
+        _currentSession = localSession;
+        notifyListeners(); // UI langsung dapat data, tidak ada flicker
+      }
+    } catch (e) {
+      print('initFromLocal error: $e');
+    }
+
+    _isInitialized = true;
   }
 
   /// Clear selected session detail

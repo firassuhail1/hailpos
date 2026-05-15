@@ -21,6 +21,8 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
   List<PaymentMethod> paymentMethods = [];
   bool loading = true;
 
+  String? _errorMessage;
+
   static const Color primaryCyan = Color(0xFF00BCD4);
   static const Color primaryBlue = Color(0xFF3B82F6);
 
@@ -31,7 +33,10 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
   }
 
   Future<void> _loadPaymentMethods() async {
-    setState(() => loading = true);
+    setState(() {
+      loading = true;
+      _errorMessage = null; // ✅ clear error
+    });
     try {
       final methods = await _service.getAllPaymentMethods();
       setState(() {
@@ -39,8 +44,10 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
         loading = false;
       });
     } catch (e) {
-      setState(() => loading = false);
-      _showErrorSnackBar('Gagal memuat metode pembayaran: $e');
+      setState(() {
+        loading = false;
+        _errorMessage = e.toString(); // ✅ simpan error
+      });
     }
   }
 
@@ -219,6 +226,76 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
                       style: TextStyle(color: Colors.grey[600], fontSize: 14),
                     ),
                   ],
+                ),
+              )
+              : _errorMessage != null
+              ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.withOpacity(0.08),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          _errorMessage!.contains('SocketException') ||
+                                  _errorMessage!.contains(
+                                    'Failed host lookup',
+                                  ) ||
+                                  _errorMessage!.contains('ClientException')
+                              ? Icons.wifi_off_rounded
+                              : Icons.cloud_off_rounded,
+                          size: 56,
+                          color: Colors.orange,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        _errorMessage!.contains('SocketException') ||
+                                _errorMessage!.contains('Failed host lookup') ||
+                                _errorMessage!.contains('ClientException')
+                            ? 'Tidak Ada Koneksi'
+                            : 'Gagal Memuat Data',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey[800],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Periksa koneksi internet Anda, lalu coba lagi.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.grey[500],
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: _loadPaymentMethods,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Coba Lagi'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryCyan,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            elevation: 0,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               )
               : RefreshIndicator(

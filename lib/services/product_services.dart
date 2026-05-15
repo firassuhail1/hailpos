@@ -43,17 +43,30 @@ class ProductServices {
         final jsonData = jsonDecode(response.body);
         final List<dynamic> rawData = jsonData['data'];
 
+        // ✅ Tambah log ini
+        if (rawData.isNotEmpty) {
+          print("=== SAMPLE PRODUCT KEYS: ${rawData[0].keys.toList()}");
+          print("=== SAMPLE ATTRIBUTES: ${rawData[0]['attributes']}");
+        }
+
         // --- PROSES LEGO 1: PECAH DATA & SIMPAN KE DRIFT ---
         List<db.Product> productsForDrift = [];
         List<db.CategoryLocalData> categoriesForDrift = [];
         List<db.ProductVariantLocalData> variantsForDrift = [];
         List<db.ProductInventoryLocalData> invsForDrift = [];
         List<db.ProductInventoryBatchesLocalData> batchesForDrift = [];
+        List<db.ProductAttributeLocalData> attributesForDrift = [];
 
         // Map untuk mencegah duplikasi kategori (opsional tapi disarankan)
         final categoryIds = <int>{};
+        final attributeLocalIds = <int>{};
 
         for (var item in rawData) {
+          // ✅ Tambah log ini di baris pertama loop
+          print(
+            "=== PROCESSING PRODUCT: ${item['nama_product']}, attributes count: ${(item['attributes'] as List?)?.length ?? 0}",
+          );
+
           try {
             productsForDrift.add(
               db.Product(
@@ -231,6 +244,38 @@ class ProductServices {
               }
             }
           }
+
+          if (item['attributes'] != null) {
+            for (var attr in item['attributes']) {
+              try {
+                final attrId = attr['id'] as int?;
+                if (attrId != null && !attributeLocalIds.contains(attrId)) {
+                  attributeLocalIds.add(attrId);
+                  attributesForDrift.add(
+                    db.ProductAttributeLocalData(
+                      id: attrId,
+                      name: attr['name'] ?? '',
+                      displayName: attr['display_name'] ?? attr['name'] ?? '',
+                      sortOrder: attr['sort_order'] ?? 0,
+                      isActive:
+                          attr['is_active'] == 1 || attr['is_active'] == true,
+                      valuesJson: jsonEncode(attr['values'] ?? []),
+                      createdAt:
+                          attr['created_at'] != null
+                              ? DateTime.parse(attr['created_at'])
+                              : null,
+                      updatedAt:
+                          attr['updated_at'] != null
+                              ? DateTime.parse(attr['updated_at'])
+                              : null,
+                    ),
+                  );
+                }
+              } catch (e) {
+                print("Gagal mapping attribute ID ${attr['id']}: $e");
+              }
+            }
+          }
         }
 
         // Simpan secara massal ke masing-masing tabel
@@ -241,10 +286,13 @@ class ProductServices {
           print('Pesan Error: $e'); // Ini akan memunculkan pesan SQLite asli
           print('Stacktrace: $stacktrace');
         }
-        // await _database.upsertCategories(categoriesForDrift);
+        await _database.upsertCategories(categoriesForDrift);
         await _database.upsertProductVariants(variantsForDrift);
         await _database.upsertProductInventories(invsForDrift);
         await _database.upsertProductInventoryBatches(batchesForDrift);
+        if (attributesForDrift.isNotEmpty) {
+          await _database.upsertAttributes(attributesForDrift);
+        }
 
         // Kembalikan model asli ke UI
         return rawData.map((json) => Product.fromJson(json)).toList();

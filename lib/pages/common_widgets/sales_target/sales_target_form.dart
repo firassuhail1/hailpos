@@ -127,12 +127,12 @@ class _SalesTargetFormPageState extends State<SalesTargetFormPage> {
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.error, color: Colors.white),
+              const Icon(Icons.error_outline_rounded, color: Colors.white),
               const SizedBox(width: 12),
-              Expanded(child: Text(_controller.error ?? 'Terjadi kesalahan')),
+              Expanded(child: Text(_getFriendlyError(_controller.error ?? ''))),
             ],
           ),
-          backgroundColor: Colors.red,
+          backgroundColor: Colors.red[700],
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
@@ -857,6 +857,18 @@ class _SalesTargetFormPageState extends State<SalesTargetFormPage> {
         },
       ),
     );
+  }
+
+  String _getFriendlyError(String error) {
+    if (error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('ClientException')) {
+      return 'Tidak ada koneksi internet. Periksa jaringan Anda.';
+    }
+    if (error.contains('timeout') || error.contains('TimeoutException')) {
+      return 'Koneksi timeout. Coba lagi beberapa saat.';
+    }
+    return 'Terjadi kesalahan. Silakan coba lagi.';
   }
 }
 

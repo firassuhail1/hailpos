@@ -37,12 +37,8 @@ class _PengaturanMejaState extends State<PengaturanMeja> {
         _isLoading = false;
       });
     } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Gagal memuat data meja. $e')));
+      setState(() => _isLoading = false);
+      _showErrorSnackBar(e.toString());
     }
   }
 
@@ -261,8 +257,8 @@ class _PengaturanMejaState extends State<PengaturanMeja> {
                       } catch (e) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Gagal menyimpan meja: $e'),
-                            backgroundColor: Colors.red,
+                            content: Text(_getFriendlyError(e.toString())),
+                            backgroundColor: Colors.red[700],
                           ),
                         );
                       }
@@ -520,7 +516,7 @@ class _PengaturanMejaState extends State<PengaturanMeja> {
     } catch (e) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text("Gagal menyimpan QR: $e")));
+      ).showSnackBar(SnackBar(content: Text("Gagal menyimpan QR. Coba lagi.")));
     }
   }
 
@@ -948,6 +944,41 @@ class _PengaturanMejaState extends State<PengaturanMeja> {
             ),
           ],
       icon: const Icon(Icons.more_vert, color: Colors.grey, size: 24),
+    );
+  }
+
+  String _getFriendlyError(String error) {
+    if (error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('ClientException')) {
+      return 'Tidak ada koneksi internet. Periksa jaringan Anda.';
+    }
+    if (error.contains('timeout') || error.contains('TimeoutException')) {
+      return 'Koneksi timeout. Coba lagi beberapa saat.';
+    }
+    return 'Terjadi kesalahan. Silakan coba lagi.';
+  }
+
+  void _showErrorSnackBar(String error) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.wifi_off_rounded, color: Colors.white, size: 20),
+            const SizedBox(width: 12),
+            Expanded(child: Text(_getFriendlyError(error))),
+          ],
+        ),
+        backgroundColor: Colors.orange[700],
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        action: SnackBarAction(
+          label: 'Coba Lagi',
+          textColor: Colors.white,
+          onPressed: _fetchTables,
+        ),
+      ),
     );
   }
 

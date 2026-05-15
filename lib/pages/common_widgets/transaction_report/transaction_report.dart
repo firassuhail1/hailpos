@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 import 'package:pos/controller/sales_report_controller.dart';
 import 'package:pos/models/SalesReport.dart';
 import 'package:pos/pages/common_widgets/transaction_report/detail_transaction_report.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:shimmer/shimmer.dart';
 
 enum PeriodFilter { today, thisWeek, thisMonth, custom }
 
@@ -24,6 +28,11 @@ class _TransactionReportPageState extends State<TransactionReportPage> {
   DateTimeRange? _dateRange;
   PeriodFilter _selectedPeriod = PeriodFilter.today;
 
+  bool _isOffline = false;
+
+  Timer? _debounceTimer;
+  int _loadRequestId = 0;
+
   @override
   void initState() {
     super.initState();
@@ -34,6 +43,7 @@ class _TransactionReportPageState extends State<TransactionReportPage> {
 
   @override
   void dispose() {
+    _debounceTimer?.cancel();
     _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -70,15 +80,41 @@ class _TransactionReportPageState extends State<TransactionReportPage> {
   }
 
   void _loadTransactions() {
-    final controller = context.read<SalesReportController>();
-    controller.loadTransactionList(
-      startDate: _dateRange?.start.toIso8601String().split('T')[0],
-      endDate: _dateRange?.end.toIso8601String().split('T')[0],
-      status: _selectedStatus,
-      paymentMethod: _selectedPaymentMethod,
-      search: _searchController.text.isNotEmpty ? _searchController.text : null,
-      page: 1,
-    );
+    // ✅ Cancel debounce sebelumnya
+    _debounceTimer?.cancel();
+
+    _debounceTimer = Timer(const Duration(milliseconds: 300), () async {
+      // ✅ Cek koneksi dulu sebelum request
+      final hasInternet = await InternetConnection().hasInternetAccess;
+      if (mounted) {
+        setState(() => _isOffline = !hasInternet);
+      }
+
+      if (!hasInternet) {
+        context.read<SalesReportController>().resetTransactionLoadingState();
+        return;
+      }
+
+      final requestId = ++_loadRequestId; // ✅ Increment token
+
+      final controller = context.read<SalesReportController>();
+      final startDate = _dateRange?.start.toIso8601String().split('T')[0];
+      final endDate = _dateRange?.end.toIso8601String().split('T')[0];
+      final status = _selectedStatus;
+      final paymentMethod = _selectedPaymentMethod;
+      final search =
+          _searchController.text.isNotEmpty ? _searchController.text : null;
+
+      controller.loadTransactionList(
+        startDate: startDate,
+        endDate: endDate,
+        status: status,
+        paymentMethod: paymentMethod,
+        search: search,
+        page: 1,
+        requestId: requestId, // ✅ Pass token ke controller
+      );
+    });
   }
 
   void _loadMoreTransactions() {
@@ -518,87 +554,33 @@ class _TransactionReportPageState extends State<TransactionReportPage> {
   }
 
   Widget _buildTransactionList() {
+    // ✅ Offline state — tampilkan duluan sebelum cek controller
+    if (_isOffline) {
+      return _buildOfflineState();
+    }
+
     return Consumer<SalesReportController>(
       builder: (context, controller, child) {
-        if (controller.isLoading && controller.transactionList == null) {
-          return Center(child: CircularProgressIndicator(color: Colors.cyan));
+        if (controller.isTransactionLoading &&
+            controller.transactionList == null) {
+          return _buildLoadingState();
         }
 
-        if (controller.error != null && controller.transactionList == null) {
-          return Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.error_outline, size: 64, color: Colors.red[300]),
-                  SizedBox(height: 16),
-                  Text(
-                    'Gagal memuat transaksi',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.red,
-                    ),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    controller.error ?? '',
-                    style: TextStyle(color: Colors.grey[600], fontSize: 13),
-                    textAlign: TextAlign.center,
-                  ),
-                  SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    onPressed: _loadTransactions,
-                    icon: Icon(Icons.refresh),
-                    label: Text('Coba Lagi'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.cyan,
-                      foregroundColor: Colors.white,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 12,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
+        if (controller.transactionError != null &&
+            controller.transactionList == null) {
+          return _buildServerErrorState(controller.transactionError!);
         }
 
         final transactions = controller.transactionList?.data ?? [];
 
-        if (transactions.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.inbox_outlined, size: 80, color: Colors.grey[300]),
-                  SizedBox(height: 16),
-                  Text(
-                    'Tidak ada transaksi',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey[600],
-                    ),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    'Belum ada transaksi untuk periode ini',
-                    style: TextStyle(fontSize: 13, color: Colors.grey[500]),
-                  ),
-                ],
-              ),
-            ),
-          );
+        if (transactions.isEmpty && !controller.isLoading) {
+          return _buildEmptyState();
         }
+
+        print('transactions isi : ${transactions.isEmpty}');
+        print('controller loading : ${controller.isLoading}');
+        print('controller error : ${controller.error}');
+        print('controller transaction list : ${controller.transactionList}');
 
         return ListView.builder(
           shrinkWrap: true,
@@ -802,6 +784,316 @@ class _TransactionReportPageState extends State<TransactionReportPage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLoadingState() {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: List.generate(
+          4,
+          (index) => Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Container(
+              height: 100,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Shimmer.fromColors(
+                baseColor: Colors.grey[200]!,
+                highlightColor: Colors.grey[50]!,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            height: 14,
+                            width: 160,
+                            color: Colors.white,
+                          ),
+                          Container(height: 24, width: 60, color: Colors.white),
+                        ],
+                      ),
+                      SizedBox(height: 12),
+                      Container(height: 12, width: 120, color: Colors.white),
+                      SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            height: 18,
+                            width: 100,
+                            color: Colors.white,
+                          ),
+                          Container(height: 18, width: 80, color: Colors.white),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOfflineState() {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          // ✅ Placeholder cards dengan opacity rendah
+          ...List.generate(
+            3,
+            (index) => Opacity(
+              opacity: 0.25,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Container(
+                  height: 100,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[200],
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          // ✅ Banner offline
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.orange.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.orange.withOpacity(0.25)),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.withOpacity(0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.wifi_off_rounded,
+                        color: Colors.orange,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tidak ada koneksi internet',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.orange[800],
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Laporan transaksi memerlukan koneksi internet untuk ditampilkan.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.orange[700],
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _loadTransactions,
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('Coba Lagi'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.orange[800],
+                      side: BorderSide(color: Colors.orange.withOpacity(0.5)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildServerErrorState(String error) {
+    // ✅ Bedakan error timeout vs server error
+    final isTimeout =
+        error.contains('timeout') || error.contains('TimeoutException');
+
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          ...List.generate(
+            3,
+            (index) => Opacity(
+              opacity: 0.25,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Container(
+                  height: 100,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[200],
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.red.withOpacity(0.06),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.red.withOpacity(0.2)),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        isTimeout
+                            ? Icons.timer_off_rounded
+                            : Icons.cloud_off_rounded,
+                        color: Colors.red[600],
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isTimeout ? 'Koneksi timeout' : 'Gagal memuat data',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.red[800],
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            isTimeout
+                                ? 'Server terlalu lama merespons. Periksa koneksi Anda.'
+                                : 'Terjadi kesalahan saat mengambil data dari server.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.red[700],
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _loadTransactions,
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('Coba Lagi'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red[700],
+                      side: BorderSide(color: Colors.red.withOpacity(0.4)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.grey[100],
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.receipt_long_outlined,
+              size: 48,
+              color: Colors.grey[400],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Tidak ada transaksi',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey[700],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Belum ada transaksi pada periode yang dipilih.',
+            style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }

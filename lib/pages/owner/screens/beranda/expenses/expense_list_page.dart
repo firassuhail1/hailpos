@@ -1147,6 +1147,10 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
         return 'E-Wallet';
       case 'qris':
         return 'QRIS';
+      case 'qris_static':
+        return 'QRIS';
+      case 'qris_dynamic':
+        return 'QRIS';
       default:
         return method;
     }

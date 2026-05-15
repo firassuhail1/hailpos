@@ -3914,6 +3914,18 @@ class $ProductAttributeLocalTable extends db.ProductAttributeLocal
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _valuesJsonMeta = const VerificationMeta(
+    'valuesJson',
+  );
+  @override
+  late final GeneratedColumn<String> valuesJson = GeneratedColumn<String>(
+    'values_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -3943,6 +3955,7 @@ class $ProductAttributeLocalTable extends db.ProductAttributeLocal
     displayName,
     sortOrder,
     isActive,
+    valuesJson,
     createdAt,
     updatedAt,
   ];
@@ -3990,6 +4003,12 @@ class $ProductAttributeLocalTable extends db.ProductAttributeLocal
       context.handle(
         _isActiveMeta,
         isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
+    if (data.containsKey('values_json')) {
+      context.handle(
+        _valuesJsonMeta,
+        valuesJson.isAcceptableOrUnknown(data['values_json']!, _valuesJsonMeta),
       );
     }
     if (data.containsKey('created_at')) {
@@ -4041,6 +4060,11 @@ class $ProductAttributeLocalTable extends db.ProductAttributeLocal
             DriftSqlType.bool,
             data['${effectivePrefix}is_active'],
           )!,
+      valuesJson:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}values_json'],
+          )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -4065,6 +4089,7 @@ class ProductAttributeLocalData extends DataClass
   final String displayName;
   final int sortOrder;
   final bool isActive;
+  final String valuesJson;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   const ProductAttributeLocalData({
@@ -4073,6 +4098,7 @@ class ProductAttributeLocalData extends DataClass
     required this.displayName,
     required this.sortOrder,
     required this.isActive,
+    required this.valuesJson,
     this.createdAt,
     this.updatedAt,
   });
@@ -4084,6 +4110,7 @@ class ProductAttributeLocalData extends DataClass
     map['display_name'] = Variable<String>(displayName);
     map['sort_order'] = Variable<int>(sortOrder);
     map['is_active'] = Variable<bool>(isActive);
+    map['values_json'] = Variable<String>(valuesJson);
     if (!nullToAbsent || createdAt != null) {
       map['created_at'] = Variable<DateTime>(createdAt);
     }
@@ -4100,6 +4127,7 @@ class ProductAttributeLocalData extends DataClass
       displayName: Value(displayName),
       sortOrder: Value(sortOrder),
       isActive: Value(isActive),
+      valuesJson: Value(valuesJson),
       createdAt:
           createdAt == null && nullToAbsent
               ? const Value.absent()
@@ -4122,6 +4150,7 @@ class ProductAttributeLocalData extends DataClass
       displayName: serializer.fromJson<String>(json['display_name']),
       sortOrder: serializer.fromJson<int>(json['sort_order']),
       isActive: serializer.fromJson<bool>(json['is_active']),
+      valuesJson: serializer.fromJson<String>(json['values_json']),
       createdAt: serializer.fromJson<DateTime?>(json['created_at']),
       updatedAt: serializer.fromJson<DateTime?>(json['updated_at']),
     );
@@ -4135,6 +4164,7 @@ class ProductAttributeLocalData extends DataClass
       'display_name': serializer.toJson<String>(displayName),
       'sort_order': serializer.toJson<int>(sortOrder),
       'is_active': serializer.toJson<bool>(isActive),
+      'values_json': serializer.toJson<String>(valuesJson),
       'created_at': serializer.toJson<DateTime?>(createdAt),
       'updated_at': serializer.toJson<DateTime?>(updatedAt),
     };
@@ -4146,6 +4176,7 @@ class ProductAttributeLocalData extends DataClass
     String? displayName,
     int? sortOrder,
     bool? isActive,
+    String? valuesJson,
     Value<DateTime?> createdAt = const Value.absent(),
     Value<DateTime?> updatedAt = const Value.absent(),
   }) => ProductAttributeLocalData(
@@ -4154,6 +4185,7 @@ class ProductAttributeLocalData extends DataClass
     displayName: displayName ?? this.displayName,
     sortOrder: sortOrder ?? this.sortOrder,
     isActive: isActive ?? this.isActive,
+    valuesJson: valuesJson ?? this.valuesJson,
     createdAt: createdAt.present ? createdAt.value : this.createdAt,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
@@ -4167,6 +4199,8 @@ class ProductAttributeLocalData extends DataClass
           data.displayName.present ? data.displayName.value : this.displayName,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      valuesJson:
+          data.valuesJson.present ? data.valuesJson.value : this.valuesJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -4180,6 +4214,7 @@ class ProductAttributeLocalData extends DataClass
           ..write('displayName: $displayName, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('isActive: $isActive, ')
+          ..write('valuesJson: $valuesJson, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -4193,6 +4228,7 @@ class ProductAttributeLocalData extends DataClass
     displayName,
     sortOrder,
     isActive,
+    valuesJson,
     createdAt,
     updatedAt,
   );
@@ -4205,6 +4241,7 @@ class ProductAttributeLocalData extends DataClass
           other.displayName == this.displayName &&
           other.sortOrder == this.sortOrder &&
           other.isActive == this.isActive &&
+          other.valuesJson == this.valuesJson &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -4216,6 +4253,7 @@ class ProductAttributeLocalCompanion
   final Value<String> displayName;
   final Value<int> sortOrder;
   final Value<bool> isActive;
+  final Value<String> valuesJson;
   final Value<DateTime?> createdAt;
   final Value<DateTime?> updatedAt;
   const ProductAttributeLocalCompanion({
@@ -4224,6 +4262,7 @@ class ProductAttributeLocalCompanion
     this.displayName = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.valuesJson = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
@@ -4233,6 +4272,7 @@ class ProductAttributeLocalCompanion
     required String displayName,
     this.sortOrder = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.valuesJson = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   }) : name = Value(name),
@@ -4243,6 +4283,7 @@ class ProductAttributeLocalCompanion
     Expression<String>? displayName,
     Expression<int>? sortOrder,
     Expression<bool>? isActive,
+    Expression<String>? valuesJson,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
   }) {
@@ -4252,6 +4293,7 @@ class ProductAttributeLocalCompanion
       if (displayName != null) 'display_name': displayName,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (isActive != null) 'is_active': isActive,
+      if (valuesJson != null) 'values_json': valuesJson,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
@@ -4263,6 +4305,7 @@ class ProductAttributeLocalCompanion
     Value<String>? displayName,
     Value<int>? sortOrder,
     Value<bool>? isActive,
+    Value<String>? valuesJson,
     Value<DateTime?>? createdAt,
     Value<DateTime?>? updatedAt,
   }) {
@@ -4272,6 +4315,7 @@ class ProductAttributeLocalCompanion
       displayName: displayName ?? this.displayName,
       sortOrder: sortOrder ?? this.sortOrder,
       isActive: isActive ?? this.isActive,
+      valuesJson: valuesJson ?? this.valuesJson,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -4295,6 +4339,9 @@ class ProductAttributeLocalCompanion
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
+    if (valuesJson.present) {
+      map['values_json'] = Variable<String>(valuesJson.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -4312,6 +4359,7 @@ class ProductAttributeLocalCompanion
           ..write('displayName: $displayName, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('isActive: $isActive, ')
+          ..write('valuesJson: $valuesJson, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -6587,6 +6635,18 @@ class $CashierSessionLocalTable extends db.CashierSessionLocal
     requiredDuringInsert: false,
     defaultValue: const Constant(0.0),
   );
+  static const VerificationMeta _totalRefundCashMeta = const VerificationMeta(
+    'totalRefundCash',
+  );
+  @override
+  late final GeneratedColumn<double> totalRefundCash = GeneratedColumn<double>(
+    'total_refund_cash',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
   static const VerificationMeta _totalSalesEWalletMeta = const VerificationMeta(
     'totalSalesEWallet',
   );
@@ -6594,6 +6654,18 @@ class $CashierSessionLocalTable extends db.CashierSessionLocal
   late final GeneratedColumn<double> totalSalesEWallet =
       GeneratedColumn<double>(
         'total_sales_e_wallet',
+        aliasedName,
+        false,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(0.0),
+      );
+  static const VerificationMeta _totalRefundEWalletMeta =
+      const VerificationMeta('totalRefundEWallet');
+  @override
+  late final GeneratedColumn<double> totalRefundEWallet =
+      GeneratedColumn<double>(
+        'total_refund_e_wallet',
         aliasedName,
         false,
         type: DriftSqlType.double,
@@ -6612,12 +6684,36 @@ class $CashierSessionLocalTable extends db.CashierSessionLocal
         requiredDuringInsert: false,
         defaultValue: const Constant(0.0),
       );
+  static const VerificationMeta _totalRefundBankTransferMeta =
+      const VerificationMeta('totalRefundBankTransfer');
+  @override
+  late final GeneratedColumn<double> totalRefundBankTransfer =
+      GeneratedColumn<double>(
+        'total_refund_bank_transfer',
+        aliasedName,
+        false,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(0.0),
+      );
   static const VerificationMeta _totalSalesQrisMeta = const VerificationMeta(
     'totalSalesQris',
   );
   @override
   late final GeneratedColumn<double> totalSalesQris = GeneratedColumn<double>(
     'total_sales_qris',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _totalRefundQrisMeta = const VerificationMeta(
+    'totalRefundQris',
+  );
+  @override
+  late final GeneratedColumn<double> totalRefundQris = GeneratedColumn<double>(
+    'total_refund_qris',
     aliasedName,
     false,
     type: DriftSqlType.double,
@@ -6666,6 +6762,17 @@ class $CashierSessionLocalTable extends db.CashierSessionLocal
     aliasedName,
     true,
     type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deviceNameMeta = const VerificationMeta(
+    'deviceName',
+  );
+  @override
+  late final GeneratedColumn<String> deviceName = GeneratedColumn<String>(
+    'device_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
   static const VerificationMeta _statusMeta = const VerificationMeta('status');
@@ -6727,13 +6834,18 @@ class $CashierSessionLocalTable extends db.CashierSessionLocal
     startingCashAmount,
     endingCashAmount,
     totalSalesCash,
+    totalRefundCash,
     totalSalesEWallet,
+    totalRefundEWallet,
     totalSalesBankTransfer,
+    totalRefundBankTransfer,
     totalSalesQris,
+    totalRefundQris,
     totalCashIn,
     totalCashOut,
     notes,
     cashDifference,
+    deviceName,
     status,
     createdAt,
     updatedAt,
@@ -6831,12 +6943,30 @@ class $CashierSessionLocalTable extends db.CashierSessionLocal
         ),
       );
     }
+    if (data.containsKey('total_refund_cash')) {
+      context.handle(
+        _totalRefundCashMeta,
+        totalRefundCash.isAcceptableOrUnknown(
+          data['total_refund_cash']!,
+          _totalRefundCashMeta,
+        ),
+      );
+    }
     if (data.containsKey('total_sales_e_wallet')) {
       context.handle(
         _totalSalesEWalletMeta,
         totalSalesEWallet.isAcceptableOrUnknown(
           data['total_sales_e_wallet']!,
           _totalSalesEWalletMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_refund_e_wallet')) {
+      context.handle(
+        _totalRefundEWalletMeta,
+        totalRefundEWallet.isAcceptableOrUnknown(
+          data['total_refund_e_wallet']!,
+          _totalRefundEWalletMeta,
         ),
       );
     }
@@ -6849,12 +6979,30 @@ class $CashierSessionLocalTable extends db.CashierSessionLocal
         ),
       );
     }
+    if (data.containsKey('total_refund_bank_transfer')) {
+      context.handle(
+        _totalRefundBankTransferMeta,
+        totalRefundBankTransfer.isAcceptableOrUnknown(
+          data['total_refund_bank_transfer']!,
+          _totalRefundBankTransferMeta,
+        ),
+      );
+    }
     if (data.containsKey('total_sales_qris')) {
       context.handle(
         _totalSalesQrisMeta,
         totalSalesQris.isAcceptableOrUnknown(
           data['total_sales_qris']!,
           _totalSalesQrisMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_refund_qris')) {
+      context.handle(
+        _totalRefundQrisMeta,
+        totalRefundQris.isAcceptableOrUnknown(
+          data['total_refund_qris']!,
+          _totalRefundQrisMeta,
         ),
       );
     }
@@ -6889,6 +7037,12 @@ class $CashierSessionLocalTable extends db.CashierSessionLocal
           data['cash_difference']!,
           _cashDifferenceMeta,
         ),
+      );
+    }
+    if (data.containsKey('device_name')) {
+      context.handle(
+        _deviceNameMeta,
+        deviceName.isAcceptableOrUnknown(data['device_name']!, _deviceNameMeta),
       );
     }
     if (data.containsKey('status')) {
@@ -6977,20 +7131,40 @@ class $CashierSessionLocalTable extends db.CashierSessionLocal
             DriftSqlType.double,
             data['${effectivePrefix}total_sales_cash'],
           )!,
+      totalRefundCash:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.double,
+            data['${effectivePrefix}total_refund_cash'],
+          )!,
       totalSalesEWallet:
           attachedDatabase.typeMapping.read(
             DriftSqlType.double,
             data['${effectivePrefix}total_sales_e_wallet'],
+          )!,
+      totalRefundEWallet:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.double,
+            data['${effectivePrefix}total_refund_e_wallet'],
           )!,
       totalSalesBankTransfer:
           attachedDatabase.typeMapping.read(
             DriftSqlType.double,
             data['${effectivePrefix}total_sales_bank_transfer'],
           )!,
+      totalRefundBankTransfer:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.double,
+            data['${effectivePrefix}total_refund_bank_transfer'],
+          )!,
       totalSalesQris:
           attachedDatabase.typeMapping.read(
             DriftSqlType.double,
             data['${effectivePrefix}total_sales_qris'],
+          )!,
+      totalRefundQris:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.double,
+            data['${effectivePrefix}total_refund_qris'],
           )!,
       totalCashIn:
           attachedDatabase.typeMapping.read(
@@ -7009,6 +7183,10 @@ class $CashierSessionLocalTable extends db.CashierSessionLocal
       cashDifference: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}cash_difference'],
+      ),
+      deviceName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_name'],
       ),
       status:
           attachedDatabase.typeMapping.read(
@@ -7051,13 +7229,18 @@ class CashierSessionLocalData extends DataClass
   final double startingCashAmount;
   final double? endingCashAmount;
   final double totalSalesCash;
+  final double totalRefundCash;
   final double totalSalesEWallet;
+  final double totalRefundEWallet;
   final double totalSalesBankTransfer;
+  final double totalRefundBankTransfer;
   final double totalSalesQris;
+  final double totalRefundQris;
   final double totalCashIn;
   final double totalCashOut;
   final String? notes;
   final double? cashDifference;
+  final String? deviceName;
   final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -7073,13 +7256,18 @@ class CashierSessionLocalData extends DataClass
     required this.startingCashAmount,
     this.endingCashAmount,
     required this.totalSalesCash,
+    required this.totalRefundCash,
     required this.totalSalesEWallet,
+    required this.totalRefundEWallet,
     required this.totalSalesBankTransfer,
+    required this.totalRefundBankTransfer,
     required this.totalSalesQris,
+    required this.totalRefundQris,
     required this.totalCashIn,
     required this.totalCashOut,
     this.notes,
     this.cashDifference,
+    this.deviceName,
     required this.status,
     required this.createdAt,
     required this.updatedAt,
@@ -7106,9 +7294,15 @@ class CashierSessionLocalData extends DataClass
       map['ending_cash_amount'] = Variable<double>(endingCashAmount);
     }
     map['total_sales_cash'] = Variable<double>(totalSalesCash);
+    map['total_refund_cash'] = Variable<double>(totalRefundCash);
     map['total_sales_e_wallet'] = Variable<double>(totalSalesEWallet);
+    map['total_refund_e_wallet'] = Variable<double>(totalRefundEWallet);
     map['total_sales_bank_transfer'] = Variable<double>(totalSalesBankTransfer);
+    map['total_refund_bank_transfer'] = Variable<double>(
+      totalRefundBankTransfer,
+    );
     map['total_sales_qris'] = Variable<double>(totalSalesQris);
+    map['total_refund_qris'] = Variable<double>(totalRefundQris);
     map['total_cash_in'] = Variable<double>(totalCashIn);
     map['total_cash_out'] = Variable<double>(totalCashOut);
     if (!nullToAbsent || notes != null) {
@@ -7116,6 +7310,9 @@ class CashierSessionLocalData extends DataClass
     }
     if (!nullToAbsent || cashDifference != null) {
       map['cash_difference'] = Variable<double>(cashDifference);
+    }
+    if (!nullToAbsent || deviceName != null) {
+      map['device_name'] = Variable<String>(deviceName);
     }
     map['status'] = Variable<String>(status);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -7148,9 +7345,13 @@ class CashierSessionLocalData extends DataClass
               ? const Value.absent()
               : Value(endingCashAmount),
       totalSalesCash: Value(totalSalesCash),
+      totalRefundCash: Value(totalRefundCash),
       totalSalesEWallet: Value(totalSalesEWallet),
+      totalRefundEWallet: Value(totalRefundEWallet),
       totalSalesBankTransfer: Value(totalSalesBankTransfer),
+      totalRefundBankTransfer: Value(totalRefundBankTransfer),
       totalSalesQris: Value(totalSalesQris),
+      totalRefundQris: Value(totalRefundQris),
       totalCashIn: Value(totalCashIn),
       totalCashOut: Value(totalCashOut),
       notes:
@@ -7159,6 +7360,10 @@ class CashierSessionLocalData extends DataClass
           cashDifference == null && nullToAbsent
               ? const Value.absent()
               : Value(cashDifference),
+      deviceName:
+          deviceName == null && nullToAbsent
+              ? const Value.absent()
+              : Value(deviceName),
       status: Value(status),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -7186,17 +7391,26 @@ class CashierSessionLocalData extends DataClass
         json['ending_cash_amount'],
       ),
       totalSalesCash: serializer.fromJson<double>(json['total_sales_cash']),
+      totalRefundCash: serializer.fromJson<double>(json['total_refund_cash']),
       totalSalesEWallet: serializer.fromJson<double>(
         json['total_sales_e_wallet'],
+      ),
+      totalRefundEWallet: serializer.fromJson<double>(
+        json['total_refund_e_wallet'],
       ),
       totalSalesBankTransfer: serializer.fromJson<double>(
         json['total_sales_bank_transfer'],
       ),
+      totalRefundBankTransfer: serializer.fromJson<double>(
+        json['total_refund_bank_transfer'],
+      ),
       totalSalesQris: serializer.fromJson<double>(json['total_sales_qris']),
+      totalRefundQris: serializer.fromJson<double>(json['total_refund_qris']),
       totalCashIn: serializer.fromJson<double>(json['total_cash_in']),
       totalCashOut: serializer.fromJson<double>(json['total_cash_out']),
       notes: serializer.fromJson<String?>(json['notes']),
       cashDifference: serializer.fromJson<double?>(json['cash_difference']),
+      deviceName: serializer.fromJson<String?>(json['device_name']),
       status: serializer.fromJson<String>(json['status']),
       createdAt: serializer.fromJson<DateTime>(json['created_at']),
       updatedAt: serializer.fromJson<DateTime>(json['updated_at']),
@@ -7217,15 +7431,22 @@ class CashierSessionLocalData extends DataClass
       'starting_cash_amount': serializer.toJson<double>(startingCashAmount),
       'ending_cash_amount': serializer.toJson<double?>(endingCashAmount),
       'total_sales_cash': serializer.toJson<double>(totalSalesCash),
+      'total_refund_cash': serializer.toJson<double>(totalRefundCash),
       'total_sales_e_wallet': serializer.toJson<double>(totalSalesEWallet),
+      'total_refund_e_wallet': serializer.toJson<double>(totalRefundEWallet),
       'total_sales_bank_transfer': serializer.toJson<double>(
         totalSalesBankTransfer,
       ),
+      'total_refund_bank_transfer': serializer.toJson<double>(
+        totalRefundBankTransfer,
+      ),
       'total_sales_qris': serializer.toJson<double>(totalSalesQris),
+      'total_refund_qris': serializer.toJson<double>(totalRefundQris),
       'total_cash_in': serializer.toJson<double>(totalCashIn),
       'total_cash_out': serializer.toJson<double>(totalCashOut),
       'notes': serializer.toJson<String?>(notes),
       'cash_difference': serializer.toJson<double?>(cashDifference),
+      'device_name': serializer.toJson<String?>(deviceName),
       'status': serializer.toJson<String>(status),
       'created_at': serializer.toJson<DateTime>(createdAt),
       'updated_at': serializer.toJson<DateTime>(updatedAt),
@@ -7244,13 +7465,18 @@ class CashierSessionLocalData extends DataClass
     double? startingCashAmount,
     Value<double?> endingCashAmount = const Value.absent(),
     double? totalSalesCash,
+    double? totalRefundCash,
     double? totalSalesEWallet,
+    double? totalRefundEWallet,
     double? totalSalesBankTransfer,
+    double? totalRefundBankTransfer,
     double? totalSalesQris,
+    double? totalRefundQris,
     double? totalCashIn,
     double? totalCashOut,
     Value<String?> notes = const Value.absent(),
     Value<double?> cashDifference = const Value.absent(),
+    Value<String?> deviceName = const Value.absent(),
     String? status,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -7269,15 +7495,21 @@ class CashierSessionLocalData extends DataClass
             ? endingCashAmount.value
             : this.endingCashAmount,
     totalSalesCash: totalSalesCash ?? this.totalSalesCash,
+    totalRefundCash: totalRefundCash ?? this.totalRefundCash,
     totalSalesEWallet: totalSalesEWallet ?? this.totalSalesEWallet,
+    totalRefundEWallet: totalRefundEWallet ?? this.totalRefundEWallet,
     totalSalesBankTransfer:
         totalSalesBankTransfer ?? this.totalSalesBankTransfer,
+    totalRefundBankTransfer:
+        totalRefundBankTransfer ?? this.totalRefundBankTransfer,
     totalSalesQris: totalSalesQris ?? this.totalSalesQris,
+    totalRefundQris: totalRefundQris ?? this.totalRefundQris,
     totalCashIn: totalCashIn ?? this.totalCashIn,
     totalCashOut: totalCashOut ?? this.totalCashOut,
     notes: notes.present ? notes.value : this.notes,
     cashDifference:
         cashDifference.present ? cashDifference.value : this.cashDifference,
+    deviceName: deviceName.present ? deviceName.value : this.deviceName,
     status: status ?? this.status,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -7310,18 +7542,34 @@ class CashierSessionLocalData extends DataClass
           data.totalSalesCash.present
               ? data.totalSalesCash.value
               : this.totalSalesCash,
+      totalRefundCash:
+          data.totalRefundCash.present
+              ? data.totalRefundCash.value
+              : this.totalRefundCash,
       totalSalesEWallet:
           data.totalSalesEWallet.present
               ? data.totalSalesEWallet.value
               : this.totalSalesEWallet,
+      totalRefundEWallet:
+          data.totalRefundEWallet.present
+              ? data.totalRefundEWallet.value
+              : this.totalRefundEWallet,
       totalSalesBankTransfer:
           data.totalSalesBankTransfer.present
               ? data.totalSalesBankTransfer.value
               : this.totalSalesBankTransfer,
+      totalRefundBankTransfer:
+          data.totalRefundBankTransfer.present
+              ? data.totalRefundBankTransfer.value
+              : this.totalRefundBankTransfer,
       totalSalesQris:
           data.totalSalesQris.present
               ? data.totalSalesQris.value
               : this.totalSalesQris,
+      totalRefundQris:
+          data.totalRefundQris.present
+              ? data.totalRefundQris.value
+              : this.totalRefundQris,
       totalCashIn:
           data.totalCashIn.present ? data.totalCashIn.value : this.totalCashIn,
       totalCashOut:
@@ -7333,6 +7581,8 @@ class CashierSessionLocalData extends DataClass
           data.cashDifference.present
               ? data.cashDifference.value
               : this.cashDifference,
+      deviceName:
+          data.deviceName.present ? data.deviceName.value : this.deviceName,
       status: data.status.present ? data.status.value : this.status,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -7353,13 +7603,18 @@ class CashierSessionLocalData extends DataClass
           ..write('startingCashAmount: $startingCashAmount, ')
           ..write('endingCashAmount: $endingCashAmount, ')
           ..write('totalSalesCash: $totalSalesCash, ')
+          ..write('totalRefundCash: $totalRefundCash, ')
           ..write('totalSalesEWallet: $totalSalesEWallet, ')
+          ..write('totalRefundEWallet: $totalRefundEWallet, ')
           ..write('totalSalesBankTransfer: $totalSalesBankTransfer, ')
+          ..write('totalRefundBankTransfer: $totalRefundBankTransfer, ')
           ..write('totalSalesQris: $totalSalesQris, ')
+          ..write('totalRefundQris: $totalRefundQris, ')
           ..write('totalCashIn: $totalCashIn, ')
           ..write('totalCashOut: $totalCashOut, ')
           ..write('notes: $notes, ')
           ..write('cashDifference: $cashDifference, ')
+          ..write('deviceName: $deviceName, ')
           ..write('status: $status, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -7380,13 +7635,18 @@ class CashierSessionLocalData extends DataClass
     startingCashAmount,
     endingCashAmount,
     totalSalesCash,
+    totalRefundCash,
     totalSalesEWallet,
+    totalRefundEWallet,
     totalSalesBankTransfer,
+    totalRefundBankTransfer,
     totalSalesQris,
+    totalRefundQris,
     totalCashIn,
     totalCashOut,
     notes,
     cashDifference,
+    deviceName,
     status,
     createdAt,
     updatedAt,
@@ -7406,13 +7666,18 @@ class CashierSessionLocalData extends DataClass
           other.startingCashAmount == this.startingCashAmount &&
           other.endingCashAmount == this.endingCashAmount &&
           other.totalSalesCash == this.totalSalesCash &&
+          other.totalRefundCash == this.totalRefundCash &&
           other.totalSalesEWallet == this.totalSalesEWallet &&
+          other.totalRefundEWallet == this.totalRefundEWallet &&
           other.totalSalesBankTransfer == this.totalSalesBankTransfer &&
+          other.totalRefundBankTransfer == this.totalRefundBankTransfer &&
           other.totalSalesQris == this.totalSalesQris &&
+          other.totalRefundQris == this.totalRefundQris &&
           other.totalCashIn == this.totalCashIn &&
           other.totalCashOut == this.totalCashOut &&
           other.notes == this.notes &&
           other.cashDifference == this.cashDifference &&
+          other.deviceName == this.deviceName &&
           other.status == this.status &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
@@ -7431,13 +7696,18 @@ class CashierSessionLocalCompanion
   final Value<double> startingCashAmount;
   final Value<double?> endingCashAmount;
   final Value<double> totalSalesCash;
+  final Value<double> totalRefundCash;
   final Value<double> totalSalesEWallet;
+  final Value<double> totalRefundEWallet;
   final Value<double> totalSalesBankTransfer;
+  final Value<double> totalRefundBankTransfer;
   final Value<double> totalSalesQris;
+  final Value<double> totalRefundQris;
   final Value<double> totalCashIn;
   final Value<double> totalCashOut;
   final Value<String?> notes;
   final Value<double?> cashDifference;
+  final Value<String?> deviceName;
   final Value<String> status;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -7453,13 +7723,18 @@ class CashierSessionLocalCompanion
     this.startingCashAmount = const Value.absent(),
     this.endingCashAmount = const Value.absent(),
     this.totalSalesCash = const Value.absent(),
+    this.totalRefundCash = const Value.absent(),
     this.totalSalesEWallet = const Value.absent(),
+    this.totalRefundEWallet = const Value.absent(),
     this.totalSalesBankTransfer = const Value.absent(),
+    this.totalRefundBankTransfer = const Value.absent(),
     this.totalSalesQris = const Value.absent(),
+    this.totalRefundQris = const Value.absent(),
     this.totalCashIn = const Value.absent(),
     this.totalCashOut = const Value.absent(),
     this.notes = const Value.absent(),
     this.cashDifference = const Value.absent(),
+    this.deviceName = const Value.absent(),
     this.status = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -7476,13 +7751,18 @@ class CashierSessionLocalCompanion
     required double startingCashAmount,
     this.endingCashAmount = const Value.absent(),
     this.totalSalesCash = const Value.absent(),
+    this.totalRefundCash = const Value.absent(),
     this.totalSalesEWallet = const Value.absent(),
+    this.totalRefundEWallet = const Value.absent(),
     this.totalSalesBankTransfer = const Value.absent(),
+    this.totalRefundBankTransfer = const Value.absent(),
     this.totalSalesQris = const Value.absent(),
+    this.totalRefundQris = const Value.absent(),
     this.totalCashIn = const Value.absent(),
     this.totalCashOut = const Value.absent(),
     this.notes = const Value.absent(),
     this.cashDifference = const Value.absent(),
+    this.deviceName = const Value.absent(),
     this.status = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -7504,13 +7784,18 @@ class CashierSessionLocalCompanion
     Expression<double>? startingCashAmount,
     Expression<double>? endingCashAmount,
     Expression<double>? totalSalesCash,
+    Expression<double>? totalRefundCash,
     Expression<double>? totalSalesEWallet,
+    Expression<double>? totalRefundEWallet,
     Expression<double>? totalSalesBankTransfer,
+    Expression<double>? totalRefundBankTransfer,
     Expression<double>? totalSalesQris,
+    Expression<double>? totalRefundQris,
     Expression<double>? totalCashIn,
     Expression<double>? totalCashOut,
     Expression<String>? notes,
     Expression<double>? cashDifference,
+    Expression<String>? deviceName,
     Expression<String>? status,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -7528,14 +7813,21 @@ class CashierSessionLocalCompanion
         'starting_cash_amount': startingCashAmount,
       if (endingCashAmount != null) 'ending_cash_amount': endingCashAmount,
       if (totalSalesCash != null) 'total_sales_cash': totalSalesCash,
+      if (totalRefundCash != null) 'total_refund_cash': totalRefundCash,
       if (totalSalesEWallet != null) 'total_sales_e_wallet': totalSalesEWallet,
+      if (totalRefundEWallet != null)
+        'total_refund_e_wallet': totalRefundEWallet,
       if (totalSalesBankTransfer != null)
         'total_sales_bank_transfer': totalSalesBankTransfer,
+      if (totalRefundBankTransfer != null)
+        'total_refund_bank_transfer': totalRefundBankTransfer,
       if (totalSalesQris != null) 'total_sales_qris': totalSalesQris,
+      if (totalRefundQris != null) 'total_refund_qris': totalRefundQris,
       if (totalCashIn != null) 'total_cash_in': totalCashIn,
       if (totalCashOut != null) 'total_cash_out': totalCashOut,
       if (notes != null) 'notes': notes,
       if (cashDifference != null) 'cash_difference': cashDifference,
+      if (deviceName != null) 'device_name': deviceName,
       if (status != null) 'status': status,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -7554,13 +7846,18 @@ class CashierSessionLocalCompanion
     Value<double>? startingCashAmount,
     Value<double?>? endingCashAmount,
     Value<double>? totalSalesCash,
+    Value<double>? totalRefundCash,
     Value<double>? totalSalesEWallet,
+    Value<double>? totalRefundEWallet,
     Value<double>? totalSalesBankTransfer,
+    Value<double>? totalRefundBankTransfer,
     Value<double>? totalSalesQris,
+    Value<double>? totalRefundQris,
     Value<double>? totalCashIn,
     Value<double>? totalCashOut,
     Value<String?>? notes,
     Value<double?>? cashDifference,
+    Value<String?>? deviceName,
     Value<String>? status,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -7577,14 +7874,20 @@ class CashierSessionLocalCompanion
       startingCashAmount: startingCashAmount ?? this.startingCashAmount,
       endingCashAmount: endingCashAmount ?? this.endingCashAmount,
       totalSalesCash: totalSalesCash ?? this.totalSalesCash,
+      totalRefundCash: totalRefundCash ?? this.totalRefundCash,
       totalSalesEWallet: totalSalesEWallet ?? this.totalSalesEWallet,
+      totalRefundEWallet: totalRefundEWallet ?? this.totalRefundEWallet,
       totalSalesBankTransfer:
           totalSalesBankTransfer ?? this.totalSalesBankTransfer,
+      totalRefundBankTransfer:
+          totalRefundBankTransfer ?? this.totalRefundBankTransfer,
       totalSalesQris: totalSalesQris ?? this.totalSalesQris,
+      totalRefundQris: totalRefundQris ?? this.totalRefundQris,
       totalCashIn: totalCashIn ?? this.totalCashIn,
       totalCashOut: totalCashOut ?? this.totalCashOut,
       notes: notes ?? this.notes,
       cashDifference: cashDifference ?? this.cashDifference,
+      deviceName: deviceName ?? this.deviceName,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -7625,16 +7928,30 @@ class CashierSessionLocalCompanion
     if (totalSalesCash.present) {
       map['total_sales_cash'] = Variable<double>(totalSalesCash.value);
     }
+    if (totalRefundCash.present) {
+      map['total_refund_cash'] = Variable<double>(totalRefundCash.value);
+    }
     if (totalSalesEWallet.present) {
       map['total_sales_e_wallet'] = Variable<double>(totalSalesEWallet.value);
+    }
+    if (totalRefundEWallet.present) {
+      map['total_refund_e_wallet'] = Variable<double>(totalRefundEWallet.value);
     }
     if (totalSalesBankTransfer.present) {
       map['total_sales_bank_transfer'] = Variable<double>(
         totalSalesBankTransfer.value,
       );
     }
+    if (totalRefundBankTransfer.present) {
+      map['total_refund_bank_transfer'] = Variable<double>(
+        totalRefundBankTransfer.value,
+      );
+    }
     if (totalSalesQris.present) {
       map['total_sales_qris'] = Variable<double>(totalSalesQris.value);
+    }
+    if (totalRefundQris.present) {
+      map['total_refund_qris'] = Variable<double>(totalRefundQris.value);
     }
     if (totalCashIn.present) {
       map['total_cash_in'] = Variable<double>(totalCashIn.value);
@@ -7647,6 +7964,9 @@ class CashierSessionLocalCompanion
     }
     if (cashDifference.present) {
       map['cash_difference'] = Variable<double>(cashDifference.value);
+    }
+    if (deviceName.present) {
+      map['device_name'] = Variable<String>(deviceName.value);
     }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
@@ -7676,13 +7996,18 @@ class CashierSessionLocalCompanion
           ..write('startingCashAmount: $startingCashAmount, ')
           ..write('endingCashAmount: $endingCashAmount, ')
           ..write('totalSalesCash: $totalSalesCash, ')
+          ..write('totalRefundCash: $totalRefundCash, ')
           ..write('totalSalesEWallet: $totalSalesEWallet, ')
+          ..write('totalRefundEWallet: $totalRefundEWallet, ')
           ..write('totalSalesBankTransfer: $totalSalesBankTransfer, ')
+          ..write('totalRefundBankTransfer: $totalRefundBankTransfer, ')
           ..write('totalSalesQris: $totalSalesQris, ')
+          ..write('totalRefundQris: $totalRefundQris, ')
           ..write('totalCashIn: $totalCashIn, ')
           ..write('totalCashOut: $totalCashOut, ')
           ..write('notes: $notes, ')
           ..write('cashDifference: $cashDifference, ')
+          ..write('deviceName: $deviceName, ')
           ..write('status: $status, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -14434,6 +14759,54 @@ final class $$ProductsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $ProductBundleItemLocalTable,
+    List<ProductBundleItemLocalData>
+  >
+  _bundleProductRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.productBundleItemLocal,
+    aliasName: $_aliasNameGenerator(
+      db.products.id,
+      db.productBundleItemLocal.bundleProductId,
+    ),
+  );
+
+  $$ProductBundleItemLocalTableProcessedTableManager get bundleProductRefs {
+    final manager = $$ProductBundleItemLocalTableTableManager(
+      $_db,
+      $_db.productBundleItemLocal,
+    ).filter((f) => f.bundleProductId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_bundleProductRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ProductBundleItemLocalTable,
+    List<ProductBundleItemLocalData>
+  >
+  _itemProductRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.productBundleItemLocal,
+    aliasName: $_aliasNameGenerator(
+      db.products.id,
+      db.productBundleItemLocal.itemProductId,
+    ),
+  );
+
+  $$ProductBundleItemLocalTableProcessedTableManager get itemProductRefs {
+    final manager = $$ProductBundleItemLocalTableTableManager(
+      $_db,
+      $_db.productBundleItemLocal,
+    ).filter((f) => f.itemProductId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_itemProductRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ProductsTableFilterComposer
@@ -14577,6 +14950,58 @@ class $$ProductsTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> bundleProductRefs(
+    Expression<bool> Function($$ProductBundleItemLocalTableFilterComposer f) f,
+  ) {
+    final $$ProductBundleItemLocalTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productBundleItemLocal,
+          getReferencedColumn: (t) => t.bundleProductId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductBundleItemLocalTableFilterComposer(
+                $db: $db,
+                $table: $db.productBundleItemLocal,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<bool> itemProductRefs(
+    Expression<bool> Function($$ProductBundleItemLocalTableFilterComposer f) f,
+  ) {
+    final $$ProductBundleItemLocalTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productBundleItemLocal,
+          getReferencedColumn: (t) => t.itemProductId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductBundleItemLocalTableFilterComposer(
+                $db: $db,
+                $table: $db.productBundleItemLocal,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -14831,6 +15256,58 @@ class $$ProductsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> bundleProductRefs<T extends Object>(
+    Expression<T> Function($$ProductBundleItemLocalTableAnnotationComposer a) f,
+  ) {
+    final $$ProductBundleItemLocalTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productBundleItemLocal,
+          getReferencedColumn: (t) => t.bundleProductId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductBundleItemLocalTableAnnotationComposer(
+                $db: $db,
+                $table: $db.productBundleItemLocal,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> itemProductRefs<T extends Object>(
+    Expression<T> Function($$ProductBundleItemLocalTableAnnotationComposer a) f,
+  ) {
+    final $$ProductBundleItemLocalTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productBundleItemLocal,
+          getReferencedColumn: (t) => t.itemProductId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductBundleItemLocalTableAnnotationComposer(
+                $db: $db,
+                $table: $db.productBundleItemLocal,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$ProductsTableTableManager
@@ -14846,7 +15323,11 @@ class $$ProductsTableTableManager
           $$ProductsTableUpdateCompanionBuilder,
           (Product, $$ProductsTableReferences),
           Product,
-          PrefetchHooks Function({bool productVariantLocalRefs})
+          PrefetchHooks Function({
+            bool productVariantLocalRefs,
+            bool bundleProductRefs,
+            bool itemProductRefs,
+          })
         > {
   $$ProductsTableTableManager(_$AppDatabase db, $ProductsTable table)
     : super(
@@ -14965,11 +15446,17 @@ class $$ProductsTableTableManager
                         ),
                       )
                       .toList(),
-          prefetchHooksCallback: ({productVariantLocalRefs = false}) {
+          prefetchHooksCallback: ({
+            productVariantLocalRefs = false,
+            bundleProductRefs = false,
+            itemProductRefs = false,
+          }) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [
                 if (productVariantLocalRefs) db.productVariantLocal,
+                if (bundleProductRefs) db.productBundleItemLocal,
+                if (itemProductRefs) db.productBundleItemLocal,
               ],
               addJoins: null,
               getPrefetchedDataCallback: (items) async {
@@ -14996,6 +15483,50 @@ class $$ProductsTableTableManager
                           ),
                       typedResults: items,
                     ),
+                  if (bundleProductRefs)
+                    await $_getPrefetchedData<
+                      Product,
+                      $ProductsTable,
+                      ProductBundleItemLocalData
+                    >(
+                      currentTable: table,
+                      referencedTable: $$ProductsTableReferences
+                          ._bundleProductRefsTable(db),
+                      managerFromTypedResult:
+                          (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).bundleProductRefs,
+                      referencedItemsForCurrentItem:
+                          (item, referencedItems) => referencedItems.where(
+                            (e) => e.bundleProductId == item.id,
+                          ),
+                      typedResults: items,
+                    ),
+                  if (itemProductRefs)
+                    await $_getPrefetchedData<
+                      Product,
+                      $ProductsTable,
+                      ProductBundleItemLocalData
+                    >(
+                      currentTable: table,
+                      referencedTable: $$ProductsTableReferences
+                          ._itemProductRefsTable(db),
+                      managerFromTypedResult:
+                          (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).itemProductRefs,
+                      referencedItemsForCurrentItem:
+                          (item, referencedItems) => referencedItems.where(
+                            (e) => e.itemProductId == item.id,
+                          ),
+                      typedResults: items,
+                    ),
                 ];
               },
             );
@@ -15016,7 +15547,11 @@ typedef $$ProductsTableProcessedTableManager =
       $$ProductsTableUpdateCompanionBuilder,
       (Product, $$ProductsTableReferences),
       Product,
-      PrefetchHooks Function({bool productVariantLocalRefs})
+      PrefetchHooks Function({
+        bool productVariantLocalRefs,
+        bool bundleProductRefs,
+        bool itemProductRefs,
+      })
     >;
 typedef $$ProductInventoryLocalTableCreateCompanionBuilder =
     ProductInventoryLocalCompanion Function({
@@ -16537,6 +17072,7 @@ typedef $$ProductAttributeLocalTableCreateCompanionBuilder =
       required String displayName,
       Value<int> sortOrder,
       Value<bool> isActive,
+      Value<String> valuesJson,
       Value<DateTime?> createdAt,
       Value<DateTime?> updatedAt,
     });
@@ -16547,6 +17083,7 @@ typedef $$ProductAttributeLocalTableUpdateCompanionBuilder =
       Value<String> displayName,
       Value<int> sortOrder,
       Value<bool> isActive,
+      Value<String> valuesJson,
       Value<DateTime?> createdAt,
       Value<DateTime?> updatedAt,
     });
@@ -16582,6 +17119,11 @@ class $$ProductAttributeLocalTableFilterComposer
 
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get valuesJson => $composableBuilder(
+    column: $table.valuesJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -16630,6 +17172,11 @@ class $$ProductAttributeLocalTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get valuesJson => $composableBuilder(
+    column: $table.valuesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -16666,6 +17213,11 @@ class $$ProductAttributeLocalTableAnnotationComposer
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<String> get valuesJson => $composableBuilder(
+    column: $table.valuesJson,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -16725,6 +17277,7 @@ class $$ProductAttributeLocalTableTableManager
                 Value<String> displayName = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<String> valuesJson = const Value.absent(),
                 Value<DateTime?> createdAt = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
               }) => ProductAttributeLocalCompanion(
@@ -16733,6 +17286,7 @@ class $$ProductAttributeLocalTableTableManager
                 displayName: displayName,
                 sortOrder: sortOrder,
                 isActive: isActive,
+                valuesJson: valuesJson,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),
@@ -16743,6 +17297,7 @@ class $$ProductAttributeLocalTableTableManager
                 required String displayName,
                 Value<int> sortOrder = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<String> valuesJson = const Value.absent(),
                 Value<DateTime?> createdAt = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
               }) => ProductAttributeLocalCompanion.insert(
@@ -16751,6 +17306,7 @@ class $$ProductAttributeLocalTableTableManager
                 displayName: displayName,
                 sortOrder: sortOrder,
                 isActive: isActive,
+                valuesJson: valuesJson,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),
@@ -18313,13 +18869,18 @@ typedef $$CashierSessionLocalTableCreateCompanionBuilder =
       required double startingCashAmount,
       Value<double?> endingCashAmount,
       Value<double> totalSalesCash,
+      Value<double> totalRefundCash,
       Value<double> totalSalesEWallet,
+      Value<double> totalRefundEWallet,
       Value<double> totalSalesBankTransfer,
+      Value<double> totalRefundBankTransfer,
       Value<double> totalSalesQris,
+      Value<double> totalRefundQris,
       Value<double> totalCashIn,
       Value<double> totalCashOut,
       Value<String?> notes,
       Value<double?> cashDifference,
+      Value<String?> deviceName,
       Value<String> status,
       required DateTime createdAt,
       required DateTime updatedAt,
@@ -18337,13 +18898,18 @@ typedef $$CashierSessionLocalTableUpdateCompanionBuilder =
       Value<double> startingCashAmount,
       Value<double?> endingCashAmount,
       Value<double> totalSalesCash,
+      Value<double> totalRefundCash,
       Value<double> totalSalesEWallet,
+      Value<double> totalRefundEWallet,
       Value<double> totalSalesBankTransfer,
+      Value<double> totalRefundBankTransfer,
       Value<double> totalSalesQris,
+      Value<double> totalRefundQris,
       Value<double> totalCashIn,
       Value<double> totalCashOut,
       Value<String?> notes,
       Value<double?> cashDifference,
+      Value<String?> deviceName,
       Value<String> status,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -18409,8 +18975,18 @@ class $$CashierSessionLocalTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<double> get totalRefundCash => $composableBuilder(
+    column: $table.totalRefundCash,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<double> get totalSalesEWallet => $composableBuilder(
     column: $table.totalSalesEWallet,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalRefundEWallet => $composableBuilder(
+    column: $table.totalRefundEWallet,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18419,8 +18995,18 @@ class $$CashierSessionLocalTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<double> get totalRefundBankTransfer => $composableBuilder(
+    column: $table.totalRefundBankTransfer,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<double> get totalSalesQris => $composableBuilder(
     column: $table.totalSalesQris,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalRefundQris => $composableBuilder(
+    column: $table.totalRefundQris,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18441,6 +19027,11 @@ class $$CashierSessionLocalTableFilterComposer
 
   ColumnFilters<double> get cashDifference => $composableBuilder(
     column: $table.cashDifference,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceName => $composableBuilder(
+    column: $table.deviceName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18524,8 +19115,18 @@ class $$CashierSessionLocalTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get totalRefundCash => $composableBuilder(
+    column: $table.totalRefundCash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get totalSalesEWallet => $composableBuilder(
     column: $table.totalSalesEWallet,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalRefundEWallet => $composableBuilder(
+    column: $table.totalRefundEWallet,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -18534,8 +19135,18 @@ class $$CashierSessionLocalTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get totalRefundBankTransfer => $composableBuilder(
+    column: $table.totalRefundBankTransfer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get totalSalesQris => $composableBuilder(
     column: $table.totalSalesQris,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalRefundQris => $composableBuilder(
+    column: $table.totalRefundQris,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -18556,6 +19167,11 @@ class $$CashierSessionLocalTableOrderingComposer
 
   ColumnOrderings<double> get cashDifference => $composableBuilder(
     column: $table.cashDifference,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceName => $composableBuilder(
+    column: $table.deviceName,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -18629,8 +19245,18 @@ class $$CashierSessionLocalTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<double> get totalRefundCash => $composableBuilder(
+    column: $table.totalRefundCash,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get totalSalesEWallet => $composableBuilder(
     column: $table.totalSalesEWallet,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get totalRefundEWallet => $composableBuilder(
+    column: $table.totalRefundEWallet,
     builder: (column) => column,
   );
 
@@ -18639,8 +19265,18 @@ class $$CashierSessionLocalTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<double> get totalRefundBankTransfer => $composableBuilder(
+    column: $table.totalRefundBankTransfer,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get totalSalesQris => $composableBuilder(
     column: $table.totalSalesQris,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get totalRefundQris => $composableBuilder(
+    column: $table.totalRefundQris,
     builder: (column) => column,
   );
 
@@ -18659,6 +19295,11 @@ class $$CashierSessionLocalTableAnnotationComposer
 
   GeneratedColumn<double> get cashDifference => $composableBuilder(
     column: $table.cashDifference,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get deviceName => $composableBuilder(
+    column: $table.deviceName,
     builder: (column) => column,
   );
 
@@ -18731,13 +19372,18 @@ class $$CashierSessionLocalTableTableManager
                 Value<double> startingCashAmount = const Value.absent(),
                 Value<double?> endingCashAmount = const Value.absent(),
                 Value<double> totalSalesCash = const Value.absent(),
+                Value<double> totalRefundCash = const Value.absent(),
                 Value<double> totalSalesEWallet = const Value.absent(),
+                Value<double> totalRefundEWallet = const Value.absent(),
                 Value<double> totalSalesBankTransfer = const Value.absent(),
+                Value<double> totalRefundBankTransfer = const Value.absent(),
                 Value<double> totalSalesQris = const Value.absent(),
+                Value<double> totalRefundQris = const Value.absent(),
                 Value<double> totalCashIn = const Value.absent(),
                 Value<double> totalCashOut = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<double?> cashDifference = const Value.absent(),
+                Value<String?> deviceName = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -18753,13 +19399,18 @@ class $$CashierSessionLocalTableTableManager
                 startingCashAmount: startingCashAmount,
                 endingCashAmount: endingCashAmount,
                 totalSalesCash: totalSalesCash,
+                totalRefundCash: totalRefundCash,
                 totalSalesEWallet: totalSalesEWallet,
+                totalRefundEWallet: totalRefundEWallet,
                 totalSalesBankTransfer: totalSalesBankTransfer,
+                totalRefundBankTransfer: totalRefundBankTransfer,
                 totalSalesQris: totalSalesQris,
+                totalRefundQris: totalRefundQris,
                 totalCashIn: totalCashIn,
                 totalCashOut: totalCashOut,
                 notes: notes,
                 cashDifference: cashDifference,
+                deviceName: deviceName,
                 status: status,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -18777,13 +19428,18 @@ class $$CashierSessionLocalTableTableManager
                 required double startingCashAmount,
                 Value<double?> endingCashAmount = const Value.absent(),
                 Value<double> totalSalesCash = const Value.absent(),
+                Value<double> totalRefundCash = const Value.absent(),
                 Value<double> totalSalesEWallet = const Value.absent(),
+                Value<double> totalRefundEWallet = const Value.absent(),
                 Value<double> totalSalesBankTransfer = const Value.absent(),
+                Value<double> totalRefundBankTransfer = const Value.absent(),
                 Value<double> totalSalesQris = const Value.absent(),
+                Value<double> totalRefundQris = const Value.absent(),
                 Value<double> totalCashIn = const Value.absent(),
                 Value<double> totalCashOut = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<double?> cashDifference = const Value.absent(),
+                Value<String?> deviceName = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -18799,13 +19455,18 @@ class $$CashierSessionLocalTableTableManager
                 startingCashAmount: startingCashAmount,
                 endingCashAmount: endingCashAmount,
                 totalSalesCash: totalSalesCash,
+                totalRefundCash: totalRefundCash,
                 totalSalesEWallet: totalSalesEWallet,
+                totalRefundEWallet: totalRefundEWallet,
                 totalSalesBankTransfer: totalSalesBankTransfer,
+                totalRefundBankTransfer: totalRefundBankTransfer,
                 totalSalesQris: totalSalesQris,
+                totalRefundQris: totalRefundQris,
                 totalCashIn: totalCashIn,
                 totalCashOut: totalCashOut,
                 notes: notes,
                 cashDifference: cashDifference,
+                deviceName: deviceName,
                 status: status,
                 createdAt: createdAt,
                 updatedAt: updatedAt,

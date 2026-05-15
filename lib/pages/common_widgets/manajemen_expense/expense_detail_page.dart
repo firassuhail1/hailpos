@@ -146,59 +146,91 @@ class _ExpenseDetailPageState extends State<ExpenseDetailPage> {
           }
 
           if (controller.error != null && controller.selectedExpense == null) {
+            final error = controller.error!;
+            final bool isOffline =
+                error.contains('SocketException') ||
+                error.contains('Failed host lookup') ||
+                error.contains('ClientException');
+            final bool isTimeout =
+                error.contains('timeout') || error.contains('TimeoutException');
+
+            final IconData icon =
+                isOffline
+                    ? Icons.wifi_off_rounded
+                    : isTimeout
+                    ? Icons.timer_off_rounded
+                    : Icons.cloud_off_rounded;
+            final Color color =
+                (isOffline || isTimeout) ? Colors.orange : Colors.red;
+            final String title =
+                isOffline
+                    ? 'Tidak Ada Koneksi Internet'
+                    : isTimeout
+                    ? 'Koneksi Timeout'
+                    : 'Gagal Memuat Data';
+            final String message =
+                isOffline
+                    ? 'Periksa koneksi Wi-Fi atau data seluler Anda, lalu coba lagi.'
+                    : isTimeout
+                    ? 'Server terlalu lama merespons. Coba lagi beberapa saat.'
+                    : 'Terjadi kesalahan pada server. Silakan coba lagi.';
+
             return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.red.shade50,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.error_outline,
-                      size: 48,
-                      color: Colors.red.shade300,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Terjadi Kesalahan',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey[800],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    controller.error ?? '',
-                    style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                  ),
-                  const SizedBox(height: 24),
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      controller.loadExpenseDetail(widget.expenseId);
-                    },
-                    icon: const Icon(Icons.refresh),
-                    label: const Text(
-                      'Coba Lagi',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF00ACC1),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 12,
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(28),
+                      decoration: BoxDecoration(
+                        color: color.withOpacity(0.08),
+                        shape: BoxShape.circle,
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                      child: Icon(icon, size: 56, color: color),
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey[800],
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.grey[500],
+                        height: 1.5,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 32),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed:
+                            () =>
+                                controller.loadExpenseDetail(widget.expenseId),
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Coba Lagi'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF00ACC1),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          elevation: 0,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           }
@@ -1046,7 +1078,7 @@ class _ExpenseDetailPageState extends State<ExpenseDetailPage> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                controller.error ?? 'Gagal menolak pengeluaran',
+                                _getFriendlyError(controller.error ?? ''),
                               ),
                             ),
                           ],
@@ -1220,9 +1252,7 @@ class _ExpenseDetailPageState extends State<ExpenseDetailPage> {
             children: [
               const Icon(Icons.error_outline, color: Colors.white),
               const SizedBox(width: 12),
-              Expanded(
-                child: Text(controller.error ?? 'Gagal menyetujui pengeluaran'),
-              ),
+              Expanded(child: Text(_getFriendlyError(controller.error ?? ''))),
             ],
           ),
           backgroundColor: Colors.red.shade400,
@@ -1374,9 +1404,7 @@ class _ExpenseDetailPageState extends State<ExpenseDetailPage> {
             children: [
               const Icon(Icons.error_outline, color: Colors.white),
               const SizedBox(width: 12),
-              Expanded(
-                child: Text(controller.error ?? 'Gagal menyetujui pengeluaran'),
-              ),
+              Expanded(child: Text(_getFriendlyError(controller.error ?? ''))),
             ],
           ),
           backgroundColor: Colors.red.shade400,
@@ -1522,8 +1550,7 @@ class _ExpenseDetailPageState extends State<ExpenseDetailPage> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                _controller.error ??
-                                    'Gagal menghapus pengeluaran',
+                                _getFriendlyError(_controller.error ?? ''),
                               ),
                             ),
                           ],
@@ -1556,6 +1583,18 @@ class _ExpenseDetailPageState extends State<ExpenseDetailPage> {
             ],
           ),
     );
+  }
+
+  String _getFriendlyError(String error) {
+    if (error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('ClientException')) {
+      return 'Tidak ada koneksi internet. Periksa jaringan Anda.';
+    }
+    if (error.contains('timeout') || error.contains('TimeoutException')) {
+      return 'Koneksi timeout. Coba lagi beberapa saat.';
+    }
+    return 'Terjadi kesalahan. Silakan coba lagi.';
   }
 
   String _getPaymentMethodLabel(String method) {

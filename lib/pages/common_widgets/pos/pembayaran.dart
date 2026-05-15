@@ -841,7 +841,7 @@ class _PembayaranState extends State<Pembayaran> {
           Icon(Icons.payment, size: 80, color: Colors.grey[400]),
           const SizedBox(height: 16),
           Text(
-            'Tidak ada metode pembayaran aktif',
+            'Tidak ada metode pembayaran aktif, periksa koneksi internet anda.',
             style: TextStyle(color: Colors.grey[600], fontSize: 16),
           ),
           const SizedBox(height: 8),

@@ -1,35 +1,82 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:pos/database/local_database.dart' as db;
 import 'package:pos/models/ProductAttribute.dart';
 import 'package:pos/services/services.dart';
 
 class ProductAttributeServices {
   final MainServices services = MainServices();
+  final _database = db.localDb;
 
   Future<List<ProductAttribute>> fetchAttributes() async {
     final headers = await services.getAuthHeaders();
 
     try {
-      final response = await http.get(
-        Uri.parse('${services.baseUrl}/product-attributes'),
-        headers: headers,
-      );
+      final response = await http
+          .get(
+            Uri.parse('${services.baseUrl}/product-attributes'),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (data['success']) {
-          List<ProductAttribute> attributes =
-              (data['data'] as List)
-                  .map((item) => ProductAttribute.fromJson(item))
-                  .toList();
-          return attributes;
+          final List<dynamic> rawData = data['data'];
+
+          // ✅ Simpan ke Drift
+          final attributesForDrift =
+              rawData.map((item) {
+                return db.ProductAttributeLocalData(
+                  id: item['id'],
+                  name: item['name'] ?? '',
+                  displayName: item['display_name'] ?? item['name'] ?? '',
+                  sortOrder: item['sort_order'] ?? 0,
+                  isActive: item['is_active'] == 1 || item['is_active'] == true,
+                  valuesJson: json.encode(item['values'] ?? []),
+                  createdAt:
+                      item['created_at'] != null
+                          ? DateTime.parse(item['created_at'])
+                          : null,
+                  updatedAt:
+                      item['updated_at'] != null
+                          ? DateTime.parse(item['updated_at'])
+                          : null,
+                );
+              }).toList();
+
+          await _database.upsertAttributes(attributesForDrift);
+
+          return rawData
+              .map((item) => ProductAttribute.fromJson(item))
+              .toList();
         }
       }
-      return [];
+      throw Exception("Server error");
     } catch (e) {
-      debugPrint('Error fetching attributes: $e');
-      return [];
+      debugPrint('fetchAttributes offline fallback: $e');
+
+      // ✅ Fallback ke Drift
+      final localAttrs = await _database.getAllAttributes();
+      if (localAttrs.isEmpty) return [];
+
+      return localAttrs.map((a) {
+        // Parse values_json kembali ke List
+        List<dynamic> valuesRaw = [];
+        try {
+          valuesRaw = json.decode(a.valuesJson);
+        } catch (_) {}
+
+        return ProductAttribute.fromJson({
+          'id': a.id,
+          'name': a.name,
+          'display_name': a.displayName,
+          'sort_order': a.sortOrder,
+          'is_active': a.isActive,
+          'values': valuesRaw,
+        });
+      }).toList();
     }
   }
 

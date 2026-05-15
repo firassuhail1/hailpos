@@ -76,25 +76,31 @@ class CashierSessionItem {
 
   factory CashierSessionItem.fromJson(Map<String, dynamic> json) {
     return CashierSessionItem(
-      id: json['id'],
-      localId: json['local_id'],
-      cashierName: json['cashier_name'] ?? '-',
-      cashierImage: json['cashier_image'],
-      shiftDate: json['shift_date'],
-      shiftStartTime: json['shift_start_time'],
-      shiftEndTime: json['shift_end_time'],
+      id: (json['id'] as int?) ?? 0, // ← ini biang keroknya
+      localId: json['local_id']?.toString(),
+      cashierName: json['cashier_name']?.toString() ?? '-',
+      cashierImage: json['cashier_image']?.toString(),
+      shiftDate: json['shift_date']?.toString() ?? '',
+      shiftStartTime: json['shift_start_time']?.toString() ?? '',
+      shiftEndTime: json['shift_end_time']?.toString(),
       durationHours: (json['duration_hours'] ?? 0).toDouble(),
-      startingCash: (json['starting_cash'] ?? 0).toDouble(),
+      startingCash:
+          (json['starting_cash'] ?? json['starting_cash_amount'] ?? 0)
+              .toDouble(),
       totalSales: (json['total_sales'] ?? 0).toDouble(),
       endingCashExpected: (json['ending_cash_expected'] ?? 0).toDouble(),
-      endingCashActual: (json['ending_cash_actual'] ?? 0).toDouble(),
+      endingCashActual:
+          (json['ending_cash_actual'] ?? json['ending_cash_amount'] ?? 0)
+              .toDouble(),
       cashDifference: (json['cash_difference'] ?? 0).toDouble(),
       hasDifference: json['has_difference'] ?? false,
-      status: json['status'] ?? 'open',
-      notes: json['notes'],
-      outletId: json['outlet_id'],
-      outletName: json['outlet_name'],
-      outletCode: json['outlet_code'],
+      status: json['status']?.toString() ?? 'open',
+      notes: json['notes']?.toString(),
+      outletId: (json['outlet_id'] as int?) ?? (json['outlet']?['id'] as int?),
+      outletName:
+          json['outlet_name']?.toString() ??
+          json['outlet']?['name']?.toString(),
+      outletCode: json['outlet_code']?.toString(),
     );
   }
 

@@ -88,7 +88,7 @@ class _DetailObserveJadwalState extends State<DetailObserveJadwal> {
       setState(() {
         _isLoading = false;
       });
-      _showSnackBar('Gagal memuat jadwal: $e');
+      _showSnackBar('Gagal memuat jadwal, periksa koneksi anda.');
     }
   }
 

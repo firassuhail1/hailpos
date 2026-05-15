@@ -21,7 +21,6 @@ class _ShrinkageDetailPageState extends State<ShrinkageDetailPage> {
 
   // Color scheme - matching shrinkage report page
   static const Color primaryColor = Colors.cyan;
-  static const Color darkColor = Color.fromARGB(255, 2, 149, 168);
 
   @override
   void initState() {
@@ -262,51 +261,91 @@ class _ShrinkageDetailPageState extends State<ShrinkageDetailPage> {
   }
 
   Widget _buildErrorState() {
+    final error = errorMessage ?? '';
+
+    final bool isOffline =
+        error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('ClientException');
+
+    final bool isTimeout =
+        error.contains('timeout') || error.contains('TimeoutException');
+
+    final String title;
+    final String message;
+    final IconData icon;
+    final Color iconColor;
+    final Color bgColor;
+
+    if (isOffline) {
+      title = 'Tidak Ada Koneksi Internet';
+      message = 'Periksa koneksi Wi-Fi atau data seluler Anda, lalu coba lagi.';
+      icon = Icons.wifi_off_rounded;
+      iconColor = Colors.orange[700]!;
+      bgColor = Colors.orange;
+    } else if (isTimeout) {
+      title = 'Koneksi Timeout';
+      message = 'Server terlalu lama merespons. Coba lagi beberapa saat.';
+      icon = Icons.timer_off_rounded;
+      iconColor = Colors.orange[700]!;
+      bgColor = Colors.orange;
+    } else {
+      title = 'Gagal Memuat Data';
+      message = 'Terjadi kesalahan pada server. Silakan coba lagi.';
+      icon = Icons.cloud_off_rounded;
+      iconColor = Colors.red[400]!;
+      bgColor = Colors.red;
+    }
+
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(48.0),
+        padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(32),
+              padding: const EdgeInsets.all(28),
               decoration: BoxDecoration(
-                color: Colors.red[50],
+                color: bgColor.withOpacity(0.08),
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                Icons.error_outline,
-                size: 64,
-                color: Colors.red[400],
-              ),
+              child: Icon(icon, size: 56, color: iconColor),
             ),
-            SizedBox(height: 24),
+            const SizedBox(height: 24),
             Text(
-              'Terjadi Kesalahan',
+              title,
               style: TextStyle(
-                fontSize: 20,
+                fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: darkColor,
+                color: Colors.grey[800],
               ),
               textAlign: TextAlign.center,
             ),
-            SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
-              errorMessage ?? 'Gagal memuat detail penyusutan',
+              message,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[500],
+                height: 1.5,
+              ),
             ),
-            SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _fetchShrinkageDetail,
-              icon: Icon(Icons.refresh),
-              label: Text('Coba Lagi', style: TextStyle(color: Colors.white)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryColor,
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _fetchShrinkageDetail,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Coba Lagi'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryColor,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 0,
                 ),
               ),
             ),

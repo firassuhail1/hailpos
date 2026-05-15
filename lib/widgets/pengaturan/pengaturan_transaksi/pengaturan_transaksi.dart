@@ -43,7 +43,7 @@ class _TransactionSettingsPageState extends State<TransactionSettingsPage> {
       });
     } catch (e) {
       setState(() => _isLoading = false);
-      _showErrorSnackbar('Gagal memuat pengaturan: $e');
+      _showErrorSnackbar('Gagal memuat pengaturan, periksa koneksi anda.');
     }
   }
 

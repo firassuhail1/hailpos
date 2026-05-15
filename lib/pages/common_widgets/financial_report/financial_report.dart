@@ -217,50 +217,105 @@ class _FinancialReportPageState extends State<FinancialReportPage> {
   }
 
   Widget _buildErrorState(String error) {
+    final bool isOffline =
+        error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('NetworkException') ||
+        error.contains('ClientException');
+
+    final bool isTimeout =
+        error.contains('timeout') || error.contains('TimeoutException');
+
+    final bool isParseError =
+        error.contains('type Null') ||
+        error.contains('is not a subtype') ||
+        error.contains('FormatException');
+
+    final String title;
+    final String message;
+    final IconData icon;
+    final Color iconColor;
+    final Color bgColor;
+
+    if (isOffline) {
+      title = 'Tidak Ada Koneksi Internet';
+      message = 'Periksa koneksi Wi-Fi atau data seluler Anda, lalu coba lagi.';
+      icon = Icons.wifi_off_rounded;
+      iconColor = Colors.orange[700]!;
+      bgColor = Colors.orange;
+    } else if (isTimeout) {
+      title = 'Koneksi Timeout';
+      message =
+          'Server terlalu lama merespons. Periksa koneksi Anda lalu coba lagi.';
+      icon = Icons.timer_off_rounded;
+      iconColor = Colors.orange[700]!;
+      bgColor = Colors.orange;
+    } else if (isParseError) {
+      title = 'Data Tidak Valid';
+      message =
+          'Format data dari server tidak sesuai. Silakan hubungi administrator.';
+      icon = Icons.data_object;
+      iconColor = Colors.purple[400]!;
+      bgColor = Colors.purple;
+    } else {
+      title = 'Gagal Memuat Laporan';
+      message =
+          'Terjadi kesalahan pada server. Silakan coba beberapa saat lagi.';
+      icon = Icons.cloud_off_rounded;
+      iconColor = Colors.red[400]!;
+      bgColor = Colors.red;
+    }
+
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(28),
               decoration: BoxDecoration(
-                color: Colors.red[50],
+                color: bgColor.withOpacity(0.08),
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                Icons.error_outline,
-                size: 64,
-                color: Colors.red[400],
-              ),
+              child: Icon(icon, size: 56, color: iconColor),
             ),
             const SizedBox(height: 24),
             Text(
-              'Gagal Memuat Laporan',
+              title,
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
                 color: Colors.grey[800],
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              error,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey[600]),
             ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _loadData,
-              icon: const Icon(Icons.refresh),
-              label: const Text(
-                'Coba Lagi',
-                style: TextStyle(color: Colors.white),
+            const SizedBox(height: 10),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[500],
+                height: 1.5,
               ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryColor,
-                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            ),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _loadData,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Coba Lagi'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF00BCD4),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 0,
+                ),
               ),
             ),
           ],
@@ -883,6 +938,8 @@ class _FinancialReportPageState extends State<FinancialReportPage> {
         return 'Bank';
       case 'e-wallet':
         return 'E-Wallet';
+      case 'qris':
+        return 'QRIS';
       case 'qris_static':
         return 'QRIS';
       case 'qris_dynamic':

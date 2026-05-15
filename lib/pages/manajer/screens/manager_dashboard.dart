@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_multi_formatter/flutter_multi_formatter.dart';
 import 'package:pos/controller/outlet_activity_controller.dart';
+import 'package:pos/controller/sales_report_controller.dart';
 import 'package:pos/models/Toko.dart';
 import 'package:pos/pages/common_widgets/drawer/common_drawer.dart';
 import 'package:pos/pages/manajer/screens/widgets/outlet_activity_logs.dart';
@@ -33,6 +34,7 @@ class _ManagerDashboardState extends State<ManagerDashboard> {
   String? inventoryMethod;
   String? makeToMethod;
 
+  String period = 'today';
   double totalPenjualan = 0;
   int totalTransaksi = 0;
 
@@ -45,6 +47,12 @@ class _ManagerDashboardState extends State<ManagerDashboard> {
     super.initState();
     fetchMainCashBalance();
     isMethodTenantSetting();
+
+    // ✅ Load dashboard data hari ini
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<SalesReportController>().loadDashboard(period: period);
+      context.read<SalesReportController>().setPeriod(period);
+    });
   }
 
   Future<void> fetchMainCashBalance() async {
@@ -697,32 +705,71 @@ class _ManagerDashboardState extends State<ManagerDashboard> {
             ],
           ),
           SizedBox(height: 12),
-          isLoading
-              ? Row(
+          if (isLoading)
+            Row(
+              children: [
+                Text(
+                  'Rp ',
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                ),
+                Shimmer.fromColors(
+                  baseColor: Colors.grey[300]!,
+                  highlightColor: Colors.grey[100]!,
+                  child: Container(width: 150, height: 32, color: Colors.white),
+                ),
+              ],
+            )
+          else if (errorMessage != null)
+            // ✅ Error state — tidak tampilkan angka 0
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.orange.withOpacity(0.07),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.orange.withOpacity(0.2)),
+              ),
+              child: Row(
                 children: [
-                  Text(
-                    'Rp ',
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                  Icon(Icons.wifi_off_rounded, color: Colors.orange, size: 18),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Saldo tidak dapat dimuat.\nPeriksa koneksi internet.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.orange[800],
+                        height: 1.4,
+                      ),
+                    ),
                   ),
-                  Shimmer.fromColors(
-                    baseColor: Colors.grey[300]!,
-                    highlightColor: Colors.grey[100]!,
+                  GestureDetector(
+                    onTap: fetchMainCashBalance,
                     child: Container(
-                      width: 150,
-                      height: 32,
-                      color: Colors.white,
+                      padding: EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(
+                        Icons.refresh_rounded,
+                        color: Colors.orange,
+                        size: 16,
+                      ),
                     ),
                   ),
                 ],
-              )
-              : Text(
-                'Rp ${formatter(mainCashBalance?.currentBalance ?? 0)}',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey[800],
-                ),
               ),
+            )
+          else
+            Text(
+              'Rp ${formatter(mainCashBalance?.currentBalance ?? 0)}',
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey[800],
+              ),
+            ),
+
           SizedBox(height: 16),
           // Container(
           //   padding: EdgeInsets.all(12),
@@ -784,34 +831,173 @@ class _ManagerDashboardState extends State<ManagerDashboard> {
   }
 
   Widget _buildQuickStats() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Ringkasan Hari Ini',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        SizedBox(height: 12),
-        Row(
+    return Consumer<SalesReportController>(
+      builder: (context, controller, child) {
+        final currentPeriod = controller.dashboardData?.summary.currentPeriod;
+        final isLoadingDashboard =
+            controller.isLoading && controller.dashboardData == null;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: _buildStatCard(
-                icon: Icons.trending_up,
-                title: 'Penjualan',
-                value: 'Rp ${formatter(totalPenjualan)}',
-                color: Colors.green,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Ringkasan Hari Ini',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                if (controller.dashboardData?.summary.growth != null)
+                  _buildGrowthBadge(
+                    controller.dashboardData!.summary.growth.salesGrowth,
+                    controller.currentPeriod, // ✅ pass period
+                  ),
+              ],
             ),
-            SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                icon: Icons.shopping_cart,
-                title: 'Transaksi',
-                value: totalTransaksi.toString(),
-                color: Colors.blue,
-              ),
+            SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildStatCard(
+                    icon: Icons.trending_up,
+                    title: 'Penjualan',
+                    value:
+                        isLoadingDashboard
+                            ? null
+                            : 'Rp ${formatter(currentPeriod?.totalSales ?? 0)}',
+                    color: Colors.green,
+                  ),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatCard(
+                    icon: Icons.shopping_cart,
+                    title: 'Transaksi',
+                    value:
+                        isLoadingDashboard
+                            ? null
+                            : '${currentPeriod?.totalTransactions ?? 0}',
+                    color: Colors.blue,
+                  ),
+                ),
+              ],
             ),
+            SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildStatCard(
+                    icon: Icons.account_balance,
+                    title: 'Laba Kotor',
+                    value:
+                        isLoadingDashboard
+                            ? null
+                            : 'Rp ${formatter(currentPeriod?.totalProfit ?? 0)}',
+                    color: Colors.purple,
+                  ),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatCard(
+                    icon: Icons.receipt_long,
+                    title: 'Rata-rata',
+                    value:
+                        isLoadingDashboard
+                            ? null
+                            : 'Rp ${formatter(currentPeriod?.avgTransactionValue ?? 0)}',
+                    color: Colors.orange,
+                  ),
+                ),
+              ],
+            ),
+            if (controller.error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.orange.withOpacity(0.2)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.wifi_off_rounded,
+                        color: Colors.orange,
+                        size: 16,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Data tidak dapat dimuat, periksa koneksi internet',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.orange[800],
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap:
+                            () => context
+                                .read<SalesReportController>()
+                                .loadDashboard(period: period),
+                        child: Icon(
+                          Icons.refresh_rounded,
+                          color: Colors.orange,
+                          size: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
+        );
+      },
+    );
+  }
+
+  Widget _buildGrowthBadge(double growth, String period) {
+    final isPositive = growth >= 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: (isPositive ? Colors.green : Colors.red).withOpacity(0.1),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                isPositive
+                    ? Icons.arrow_upward_rounded
+                    : Icons.arrow_downward_rounded,
+                size: 12,
+                color: isPositive ? Colors.green[700] : Colors.red[700],
+              ),
+              SizedBox(width: 2),
+              Text(
+                '${growth.abs().toStringAsFixed(1)}%',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: isPositive ? Colors.green[700] : Colors.red[700],
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 2),
+        Text(
+          _getComparisonLabel(period), // ✅ dinamis
+          style: TextStyle(fontSize: 10, color: Colors.grey[500]),
         ),
       ],
     );
@@ -820,7 +1006,7 @@ class _ManagerDashboardState extends State<ManagerDashboard> {
   Widget _buildStatCard({
     required IconData icon,
     required String title,
-    required String value,
+    required String? value, // ✅ nullable untuk loading state
     required Color color,
   }) {
     return Container(
@@ -844,17 +1030,45 @@ class _ManagerDashboardState extends State<ManagerDashboard> {
           SizedBox(height: 12),
           Text(title, style: TextStyle(color: Colors.grey[600], fontSize: 12)),
           SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: Colors.grey[800],
-            ),
-          ),
+          value == null
+              ? Shimmer.fromColors(
+                baseColor: Colors.grey[300]!,
+                highlightColor: Colors.grey[100]!,
+                child: Container(
+                  height: 20,
+                  width: 100,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              )
+              : Text(
+                value,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey[800],
+                ),
+              ),
         ],
       ),
     );
+  }
+
+  String _getComparisonLabel(String period) {
+    switch (period) {
+      case 'today':
+        return 'vs kemarin';
+      case 'this_week':
+        return 'vs minggu lalu';
+      case 'this_month':
+        return 'vs bulan lalu';
+      case 'this_year':
+        return 'vs tahun lalu';
+      default:
+        return 'vs periode sebelumnya';
+    }
   }
 
   BoxDecoration _boxDecoration() {

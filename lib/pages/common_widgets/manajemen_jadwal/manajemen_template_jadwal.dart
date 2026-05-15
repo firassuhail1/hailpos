@@ -423,6 +423,11 @@ class _ManajemenTemplateJadwalState extends State<ManajemenTemplateJadwal> {
           return _buildLoadingState();
         }
 
+        // ✅ Cek error dulu sebelum empty state
+        if (controller.errorMessage != null && !controller.hasTemplates) {
+          return _buildErrorState(controller.errorMessage!);
+        }
+
         if (!controller.hasTemplates) {
           return _buildEmptyState();
         }
@@ -430,7 +435,7 @@ class _ManajemenTemplateJadwalState extends State<ManajemenTemplateJadwal> {
         return RefreshIndicator(
           onRefresh: () => controller.fetchTemplates(),
           color: Colors.cyan,
-          backgroundColor: Colors.white, // Background spinner
+          backgroundColor: Colors.white,
           strokeWidth: 3.0,
           child: CustomScrollView(
             slivers: [
@@ -441,6 +446,76 @@ class _ManajemenTemplateJadwalState extends State<ManajemenTemplateJadwal> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildErrorState(String error) {
+    final bool isOffline =
+        error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('ClientException') ||
+        error.contains('koneksi');
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(
+                color: Colors.orange.withOpacity(0.08),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isOffline ? Icons.wifi_off_rounded : Icons.cloud_off_rounded,
+                size: 56,
+                color: Colors.orange,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              isOffline ? 'Tidak Ada Koneksi' : 'Gagal Memuat Data',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey[800],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              isOffline
+                  ? 'Periksa koneksi internet Anda, lalu coba lagi.'
+                  : 'Terjadi kesalahan saat mengambil data template.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[500],
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _controller.fetchTemplates(),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Coba Lagi'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF00BCD4),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 0,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -835,6 +835,8 @@ class _CashierSessionTransactionPageState
         return 'Transfer Bank';
       case 'e_wallet':
         return 'E-Wallet';
+      case 'qris':
+        return 'QRIS';
       case 'qris_static':
         return 'QRIS';
       case 'qris_dynamic':

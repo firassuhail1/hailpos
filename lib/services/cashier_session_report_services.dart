@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:http/http.dart' as http;
 import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
+import 'package:pos/models/CashierSession.dart';
 import 'package:pos/models/CashierSessionReport.dart';
 import 'package:pos/models/PaginationMeta.dart';
 import 'package:pos/models/User.dart';
@@ -65,6 +66,111 @@ class CashierSessionReportService {
   //   }
   // }
 
+  // Future<CashierSessionReportResponse> getCashierSessions({
+  //   required int outletId,
+  //   String? startDate,
+  //   String? endDate,
+  //   int page = 1,
+  //   int perPage = 20,
+  // }) async {
+  //   final user = await services.getUser();
+
+  //   try {
+  //     // 1. Coba ambil dari API Server
+  //     final queryParams = {
+  //       'outlet_id': outletId.toString(),
+  //       'page': page.toString(),
+  //       'per_page': perPage.toString(),
+  //       if (startDate != null) 'start_date': startDate,
+  //       if (endDate != null) 'end_date': endDate,
+  //     };
+
+  //     final uri = Uri.parse(
+  //       '${services.baseUrl}/cashier-sessions/report',
+  //     ).replace(queryParameters: queryParams);
+
+  //     final response = await http.get(
+  //       uri,
+  //       headers: await services.getAuthHeaders(),
+  //     );
+
+  //     if (response.statusCode == 200) {
+  //       final jsonData = json.decode(response.body);
+  //       // Anda bisa melakukan merging di sini jika ingin data lokal yang belum sinkron masuk ke laporan
+  //       return CashierSessionReportResponse.fromJson(jsonData);
+  //     } else {
+  //       throw Exception('Server returned ${response.statusCode}');
+  //     }
+  //   } catch (e) {
+  //     print("Offline Mode Report: $e");
+
+  //     // 2. FALLBACK OFFLINE: Ambil dari Drift
+  //     // Kita perlu mem-parsing String date menjadi DateTime untuk filter Drift
+  //     DateTime? start;
+  //     DateTime? end;
+  //     if (startDate != null) start = DateTime.tryParse(startDate);
+  //     if (endDate != null)
+  //       end = DateTime.tryParse(
+  //         endDate,
+  //       )?.add(const Duration(days: 1)); // Sampai akhir hari
+
+  //     final query =
+  //         db.select(db.cashierSessionLocal)
+  //           ..where((t) {
+  //             // Mulai dengan filter outlet
+  //             var expression = t.outletId.equals(outletId);
+
+  //             // Tambahkan filter startDate jika ada
+  //             if (start != null) {
+  //               // Gunakan operator >=
+  //               expression =
+  //                   expression & t.shiftStartTime.isBiggerOrEqualValue(start);
+  //             }
+
+  //             // Tambahkan filter endDate jika ada
+  //             if (end != null) {
+  //               // Gunakan operator <
+  //               expression =
+  //                   expression & t.shiftStartTime.isSmallerThanValue(end);
+  //             }
+
+  //             return expression;
+  //           })
+  //           ..orderBy([(t) => OrderingTerm.desc(t.shiftStartTime)])
+  //           ..limit(perPage, offset: (page - 1) * perPage);
+
+  //     final localSessions = await query.get();
+
+  //     // Mapping data lokal menggunakan helper async yang sudah Anda buat
+  //     final mappedData = await Future.wait(
+  //       localSessions.map((e) => _mapLocalToModelJson(e, user)),
+  //     );
+
+  //     // 3. Bungkus ke dalam class Response Report Anda
+  //     return CashierSessionReportResponse(
+  //       success: true,
+  //       message: "Data ditampilkan dari penyimpanan lokal",
+  //       data:
+  //           mappedData
+  //               .map((json) => CashierSessionItem.fromJson(json))
+  //               .toList(),
+
+  //       // meta: {
+  //       //   'current_page': page,
+  //       //   'last_page': 1,
+  //       //   'per_page': perPage,
+  //       //   'total': mappedData.length,
+  //       // },
+  //       pagination: PaginationMeta(
+  //         currentPage: page,
+  //         lastPage: 1,
+  //         perPage: perPage,
+  //         total: mappedData.length,
+  //       ),
+  //     );
+  //   }
+  // }
+
   Future<CashierSessionReportResponse> getCashierSessions({
     required int outletId,
     String? startDate,
@@ -72,101 +178,29 @@ class CashierSessionReportService {
     int page = 1,
     int perPage = 20,
   }) async {
-    final user = await services.getUser();
+    final queryParams = {
+      'outlet_id': outletId.toString(),
+      'page': page.toString(),
+      'per_page': perPage.toString(),
+      if (startDate != null) 'start_date': startDate,
+      if (endDate != null) 'end_date': endDate,
+    };
 
-    try {
-      // 1. Coba ambil dari API Server
-      final queryParams = {
-        'outlet_id': outletId.toString(),
-        'page': page.toString(),
-        'per_page': perPage.toString(),
-        if (startDate != null) 'start_date': startDate,
-        if (endDate != null) 'end_date': endDate,
-      };
+    final uri = Uri.parse(
+      '${services.baseUrl}/cashier-sessions/report',
+    ).replace(queryParameters: queryParams);
 
-      final uri = Uri.parse(
-        '${services.baseUrl}/cashier-sessions/report',
-      ).replace(queryParameters: queryParams);
+    final response = await http
+        .get(uri, headers: await services.getAuthHeaders())
+        .timeout(const Duration(seconds: 15));
 
-      final response = await http.get(
-        uri,
-        headers: await services.getAuthHeaders(),
-      );
-
-      if (response.statusCode == 200) {
-        final jsonData = json.decode(response.body);
-        // Anda bisa melakukan merging di sini jika ingin data lokal yang belum sinkron masuk ke laporan
-        return CashierSessionReportResponse.fromJson(jsonData);
-      } else {
-        throw Exception('Server returned ${response.statusCode}');
-      }
-    } catch (e) {
-      print("Offline Mode Report: $e");
-
-      // 2. FALLBACK OFFLINE: Ambil dari Drift
-      // Kita perlu mem-parsing String date menjadi DateTime untuk filter Drift
-      DateTime? start;
-      DateTime? end;
-      if (startDate != null) start = DateTime.tryParse(startDate);
-      if (endDate != null)
-        end = DateTime.tryParse(
-          endDate,
-        )?.add(const Duration(days: 1)); // Sampai akhir hari
-
-      final query =
-          db.select(db.cashierSessionLocal)
-            ..where((t) {
-              // Mulai dengan filter outlet
-              var expression = t.outletId.equals(outletId);
-
-              // Tambahkan filter startDate jika ada
-              if (start != null) {
-                // Gunakan operator >=
-                expression =
-                    expression & t.shiftStartTime.isBiggerOrEqualValue(start);
-              }
-
-              // Tambahkan filter endDate jika ada
-              if (end != null) {
-                // Gunakan operator <
-                expression =
-                    expression & t.shiftStartTime.isSmallerThanValue(end);
-              }
-
-              return expression;
-            })
-            ..orderBy([(t) => OrderingTerm.desc(t.shiftStartTime)])
-            ..limit(perPage, offset: (page - 1) * perPage);
-
-      final localSessions = await query.get();
-
-      // Mapping data lokal menggunakan helper async yang sudah Anda buat
-      final mappedData = await Future.wait(
-        localSessions.map((e) => _mapLocalToModelJson(e, user)),
-      );
-
-      // 3. Bungkus ke dalam class Response Report Anda
-      return CashierSessionReportResponse(
-        success: true,
-        message: "Data ditampilkan dari penyimpanan lokal",
-        data:
-            mappedData
-                .map((json) => CashierSessionItem.fromJson(json))
-                .toList(),
-
-        // meta: {
-        //   'current_page': page,
-        //   'last_page': 1,
-        //   'per_page': perPage,
-        //   'total': mappedData.length,
-        // },
-        pagination: PaginationMeta(
-          currentPage: page,
-          lastPage: 1,
-          perPage: perPage,
-          total: mappedData.length,
-        ),
-      );
+    if (response.statusCode == 200) {
+      final jsonData = json.decode(response.body);
+      return CashierSessionReportResponse.fromJson(jsonData);
+    } else if (response.statusCode == 401) {
+      throw Exception('Sesi login habis. Silakan login kembali.');
+    } else {
+      throw Exception('Server error (${response.statusCode})');
     }
   }
 
@@ -295,6 +329,49 @@ class CashierSessionReportService {
           'Sesi tidak ditemukan di lokal maupun server. Error: $e',
         );
       }
+    }
+  }
+
+  Future<CashierSession?> getLocalCurrentSession() async {
+    try {
+      final localSession = await localDb.getActiveSession();
+      if (localSession == null) return null;
+
+      return CashierSession(
+        id: localSession.serverId ?? 0,
+        localId: localSession.localId,
+        outletId: localSession.outletId,
+        user: User(
+          id: localSession.userId,
+          role: 'cashier',
+          name: '-',
+          status: 'active',
+          paymentDay: 0,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+        transaksi: null,
+        cashMovement: null,
+        shiftStartTime: localSession.shiftStartTime,
+        shiftEndTime: localSession.shiftEndTime,
+        startingCashAmount: localSession.startingCashAmount,
+        endingCashAmount: localSession.endingCashAmount,
+        totalSalesCash: localSession.totalSalesCash,
+        totalSalesEWallet: localSession.totalSalesEWallet,
+        totalSalesTransferBank: localSession.totalSalesBankTransfer,
+        totalSalesQris: localSession.totalSalesQris,
+        totalSalesGerai: null, // tidak ada di Drift
+        totalCashIn: localSession.totalCashIn,
+        totalCashOut: localSession.totalCashOut,
+        notes: localSession.notes,
+        cashDifference: localSession.cashDifference,
+        status: localSession.status,
+        createdAt: localSession.createdAt,
+        updatedAt: localSession.updatedAt,
+      );
+    } catch (e) {
+      print('getLocalCurrentSession error: $e');
+      return null;
     }
   }
 

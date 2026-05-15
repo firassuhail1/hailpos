@@ -39,7 +39,7 @@ class _MyShiftSwapsPageState extends State<MyShiftSwapsPage> {
       }
     } catch (e) {
       setState(() => _isLoading = false);
-      _showErrorSnackBar('Gagal memuat data: $e');
+      _showErrorSnackBar('Gagal memuat data, periksa koneksi anda.');
     }
   }
 
@@ -59,7 +59,7 @@ class _MyShiftSwapsPageState extends State<MyShiftSwapsPage> {
       }
     } catch (e) {
       setState(() => _isRefreshing = false);
-      _showErrorSnackBar('Gagal memuat data: $e');
+      _showErrorSnackBar('Gagal memuat data, periksa koneksi anda');
     }
   }
 

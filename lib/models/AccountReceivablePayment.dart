@@ -62,7 +62,10 @@ class AccountReceivablePayment {
         return 'Transfer Bank${bank != null ? ' ($bank)' : ''}';
       case 'e_wallet':
         return 'E-Wallet${ewalletType != null ? ' ($ewalletType)' : ''}';
+      case 'qris':
+        return 'QRIS';
       case 'qris_static':
+        return 'QRIS';
       case 'qris_dynamic':
         return 'QRIS';
       default:

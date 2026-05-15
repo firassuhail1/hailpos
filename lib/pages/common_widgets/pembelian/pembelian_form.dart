@@ -195,7 +195,9 @@ class _PembelianFormState extends State<PembelianForm> {
       print('Error loading outlets: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal memuat data outlet.')),
+          const SnackBar(
+            content: Text('Gagal memuat data, periksa koneksi internet anda.'),
+          ),
         );
       }
     }

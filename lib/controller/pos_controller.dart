@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:pos/models/CartItems.dart';
 import 'package:pos/models/CashierSession.dart';
+import 'package:pos/models/Category.dart';
 import 'package:pos/models/OrderType.dart';
 import 'package:pos/models/OutletTaxSettings.dart';
 import 'package:pos/models/Product.dart';
+import 'package:pos/models/ProductInventory.dart';
+import 'package:pos/models/ProductInventoryBatch.dart';
 import 'package:pos/models/ProductPricingTier.dart';
 import 'package:pos/models/ProductVariant.dart';
 import 'package:pos/models/Promotion.dart';
@@ -202,35 +205,133 @@ class PosController with ChangeNotifier {
   /// ⚡ INSTANT: Load produk dari cache SQLite
   Future<void> _loadCachedProducts() async {
     try {
-      // Cek apakah ada cache
-      final hasCache = await _database.hasCachedProducts();
+      final outlet = await MainServices().getOutlet();
+      final localProds = await _database.getAllProducts();
+      if (localProds.isEmpty) return;
 
-      if (!hasCache) {
-        debugPrint("⚠️ No cached products found, will fetch from API");
-        return;
-      }
+      final localInvs = await _database.getAllInventories();
+      final localVariants = await _database.getAllVariants();
+      final localCategories = await _database.getAllCategories();
+      final localBatches = await _database.getAllBatches();
 
-      // Load dari cache
-      final cachedProducts = await _database.getProductsForKasir();
+      _products =
+          localProds.map((p) {
+            final myCatData = localCategories.firstWhereOrNull(
+              (c) => c.id == p.categoryId,
+            );
 
-      if (cachedProducts.isNotEmpty) {
-        cachedProducts.sort(
-          (a, b) => a.namaProduct.toLowerCase().compareTo(
-            b.namaProduct.toLowerCase(),
-          ),
-        );
+            final myCategory =
+                myCatData != null
+                    ? Category(id: myCatData.id, name: myCatData.nameCategory)
+                    : null;
 
-        _products = cachedProducts;
-        _filteredProducts = cachedProducts;
-        _isUsingCachedData = true;
+            final myInvs =
+                localInvs
+                    .where((i) => i.productId == p.id)
+                    .map(
+                      (i) => ProductInventory(
+                        id: i.id,
+                        productId: i.productId,
+                        variantId: i.productVariantId,
+                        outletId: i.outletId,
+                        currentStock: i.currentStock.toDouble(),
+                        reservedForBundle: i.reservedForBundle,
+                        minStockAlert: i.minStockAlert.toDouble(),
+                        sellingPrice: i.sellingPrice,
+                        costPrice: i.costPrice,
+                        itemsPerUnit: i.itemsPerUnit,
+                        isAvailableInOutlet: i.isAvailableInOutlet,
+                        createdAt: i.createdAt ?? DateTime.now(),
+                        updatedAt: i.updatedAt ?? DateTime.now(),
+                      ),
+                    )
+                    .toList();
 
-        debugPrint("✅ Loaded ${_products.length} products from cache");
-        notifyListeners(); // ⚡ Update UI IMMEDIATELY
-      }
+            final myVariants =
+                localVariants.where((v) => v.productId == p.id).map((v) {
+                  final matchingInventories =
+                      myInvs.where((inv) => inv.variantId == v.id).toList();
+                  final primaryInventory =
+                      matchingInventories.isNotEmpty
+                          ? matchingInventories.first
+                          : null;
+
+                  return ProductVariant(
+                    id: v.id,
+                    productId: v.productId,
+                    sku: v.sku,
+                    variantName: v.variantName,
+                    isActive: v.isActive,
+                    hasTieredPricing: v.hasTieredPricing,
+                    inventory: primaryInventory!,
+                    inventories: matchingInventories,
+                    minStockAlert: v.minStockAlert?.toDouble(),
+                    createdAt: v.createdAt ?? DateTime.now(),
+                    updatedAt: v.updatedAt ?? DateTime.now(),
+                  );
+                }).toList();
+
+            final myBatches =
+                localBatches
+                    .where((b) => b.productId == p.id)
+                    .map(
+                      (b) => ProductInventoryBatch(
+                        id: b.id,
+                        productId: b.productId ?? 0,
+                        outletId: b.outletId,
+                        entryDatetime: b.entryDatetime,
+                        sourceType: b.sourceType,
+                        sourceId: b.sourceId,
+                        sellingPrice: b.sellingPrice,
+                        quantityIn: b.quantityIn,
+                        quantityRemaining: b.quantityRemaining,
+                        unitCost: b.unitCost,
+                        notes: b.notes,
+                        createdAt: b.createdAt ?? DateTime.now(),
+                        updatedAt: b.updatedAt ?? DateTime.now(),
+                        outlet: outlet!,
+                      ),
+                    )
+                    .toList();
+
+            return Product(
+              id: p.id,
+              kodeProduct: p.kodeProduct,
+              namaProduct: p.namaProduct,
+              productType: p.productType,
+              image: p.image,
+              defaultSellingPrice: p.defaultSellingPrice ?? 0,
+              unitOfMeasure: p.unitOfMeasure,
+              itemsPerUnit: p.itemsPerUnit,
+              keterangan: p.keterangan,
+              costingMethod: p.costingMethod,
+              categoryId: p.categoryId,
+              isActive: p.isActive,
+              isStockTracked: p.isStockTracked,
+              hasTieredPricing: p.hasTieredPricing,
+              hasVariant: p.hasVariants,
+              bundleServiceFee: p.bundleServiceFee,
+              bundleItems: null, // tidak disimpan di Drift kasir
+              inventories: myInvs,
+              inventory: myInvs.isNotEmpty ? myInvs.first : null,
+              inventoryBatch: myBatches,
+              category: myCategory,
+              variants: myVariants,
+              pricingTiers: null, // tidak disimpan di Drift
+              attributeIds: null,
+              attributes: null,
+              isTaxable: p.isTaxable,
+              taxSetting: null, // load terpisah via fetchTax()
+              createdAt: p.createdAt,
+              updatedAt: p.updatedAt,
+            );
+          }).toList();
+
+      _filteredProducts = _products;
+      _isUsingCachedData = true;
+      notifyListeners();
     } catch (e) {
-      debugPrint("⚠️ Cache load failed: $e");
-      debugPrint("Stack trace: ${StackTrace.current}");
-      // Tidak fatal, lanjut ke fetch API
+      debugPrint("⚠️ Load cached products failed: $e");
     }
   }
 
@@ -266,11 +367,132 @@ class PosController with ChangeNotifier {
   /// 🔄 BACKGROUND: Update cache tanpa blocking UI
   Future<void> _updateCacheInBackground(List<Product> products) async {
     try {
-      await _database.saveProductsForKasir(products);
+      final outlet = await MainServices().getOutlet();
+
+      List<db.Product> productsForDrift = [];
+      List<db.CategoryLocalData> categoriesForDrift = [];
+      List<db.ProductVariantLocalData> variantsForDrift = [];
+      List<db.ProductInventoryLocalData> invsForDrift = [];
+      List<db.ProductInventoryBatchesLocalData> batchesForDrift = [];
+
+      final categoryIds = <int>{};
+
+      for (var p in products) {
+        productsForDrift.add(
+          db.Product(
+            id: p.id,
+            isSynced: true,
+            kodeProduct: p.kodeProduct,
+            namaProduct: p.namaProduct,
+            productType: p.productType,
+            image: p.image,
+            defaultSellingPrice: p.defaultSellingPrice,
+            bundleServiceFee: p.bundleServiceFee,
+            bundleStockOverride: false,
+            bundleStockLimit: null,
+            unitOfMeasure: p.unitOfMeasure,
+            itemsPerUnit: p.itemsPerUnit ?? 1.0,
+            keterangan: p.keterangan,
+            costingMethod: p.costingMethod ?? 'avg',
+            categoryId: p.categoryId ?? 0,
+            isActive: p.isActive,
+            isStockTracked: p.isStockTracked,
+            hasVariants: p.hasVariant,
+            hasTieredPricing: p.hasTieredPricing,
+            isTaxable: p.isTaxable,
+            createdAt: p.createdAt,
+            updatedAt: p.updatedAt,
+          ),
+        );
+
+        // Kategori
+        if (p.category != null && p.categoryId != null) {
+          if (!categoryIds.contains(p.categoryId)) {
+            categoryIds.add(p.categoryId!);
+            categoriesForDrift.add(
+              db.CategoryLocalData(
+                id: p.categoryId!,
+                nameCategory: p.category?.name,
+                taxSettingId: null,
+              ),
+            );
+          }
+        }
+
+        // Variants
+        if (p.variants != null) {
+          for (var v in p.variants!) {
+            variantsForDrift.add(
+              db.ProductVariantLocalData(
+                id: v.id!,
+                productId: v.productId,
+                sku: v.sku,
+                variantName: v.variantName,
+                isActive: v.isActive,
+                hasTieredPricing: v.hasTieredPricing,
+                minStockAlert: v.minStockAlert,
+                image: v.image,
+                createdAt: v.createdAt,
+                updatedAt: v.updatedAt,
+              ),
+            );
+          }
+        }
+
+        // Inventories
+        for (var inv in p.inventories) {
+          invsForDrift.add(
+            db.ProductInventoryLocalData(
+              id: inv.id,
+              productId: inv.productId,
+              productVariantId: inv.variantId,
+              outletId: inv.outletId,
+              currentStock: inv.currentStock.toInt(),
+              minStockAlert: inv.minStockAlert.toInt(),
+              reservedForBundle: inv.reservedForBundle,
+              sellingPrice: inv.sellingPrice,
+              costPrice: inv.costPrice,
+              itemsPerUnit: inv.itemsPerUnit,
+              isAvailableInOutlet: inv.isAvailableInOutlet,
+              createdAt: inv.createdAt,
+              updatedAt: inv.updatedAt,
+            ),
+          );
+        }
+
+        // Batches
+        for (var b in p.inventoryBatch) {
+          batchesForDrift.add(
+            db.ProductInventoryBatchesLocalData(
+              id: b.id,
+              productId: b.productId,
+              productVariantId: b.variantId,
+              outletId: b.outletId,
+              entryDatetime: b.entryDatetime,
+              sourceType: b.sourceType,
+              sourceId: b.sourceId,
+              sellingPrice: b.sellingPrice,
+              quantityIn: b.quantityIn,
+              quantityRemaining: b.quantityRemaining,
+              unitCost: b.unitCost,
+              notes: b.notes,
+              createdAt: b.createdAt,
+              updatedAt: b.updatedAt,
+            ),
+          );
+        }
+      }
+
+      // Upsert semua — tidak ada delete, aman untuk offline-first
+      await _database.upsertProducts(productsForDrift);
+      await _database.upsertCategories(categoriesForDrift);
+      await _database.upsertProductVariants(variantsForDrift);
+      await _database.upsertProductInventories(invsForDrift);
+      await _database.upsertProductInventoryBatches(batchesForDrift);
+
       debugPrint("✅ Cache updated with ${products.length} products");
     } catch (e) {
       debugPrint("⚠️ Cache update failed: $e");
-      // Non-critical, tidak perlu notifikasi user
     }
   }
 

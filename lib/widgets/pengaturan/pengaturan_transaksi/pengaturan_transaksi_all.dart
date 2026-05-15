@@ -33,7 +33,7 @@ class _AllOutletsSettingsPageState extends State<AllOutletsSettingsPage> {
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal memuat data: $e'),
+          content: Text('Gagal memuat data, periksa koneksi anda.'),
           backgroundColor: Colors.red,
         ),
       );

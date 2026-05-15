@@ -48,7 +48,7 @@ class _RequestShiftSwapPageState extends State<RequestShiftSwapPage> {
       }
     } catch (e) {
       setState(() => _isLoading = false);
-      _showErrorSnackBar('Gagal memuat jadwal: $e');
+      _showErrorSnackBar('Gagal memuat jadwal, periksa koneksi anda');
     }
   }
 
@@ -67,7 +67,7 @@ class _RequestShiftSwapPageState extends State<RequestShiftSwapPage> {
       }
     } catch (e) {
       setState(() => _isLoading = false);
-      _showErrorSnackBar('Gagal memuat target: $e');
+      _showErrorSnackBar('Gagal memuat target, periksa koneksi anda.');
     }
   }
 

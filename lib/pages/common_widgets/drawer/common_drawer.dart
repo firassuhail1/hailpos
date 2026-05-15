@@ -264,7 +264,7 @@ class _CommonDrawerState extends State<CommonDrawer> {
                         },
                       );
                     },
-                    isActive: widget.currentRoute == 'penyusutan',
+                    isActive: widget.currentRoute == 'shrinkage-report',
                   ),
 
                   if (makeToMethod == "make_to_order") ...[

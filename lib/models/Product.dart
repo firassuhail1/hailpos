@@ -195,7 +195,7 @@ class Product {
       try {
         if (json['variants'] != null) {
           final List<dynamic> decodedVariants = json['variants'];
-          print("decode variantsss : ${decodedVariants}");
+          // print("decode variantsss : ${decodedVariants}");
           variantsList =
               decodedVariants
                   .map((item) => ProductVariant.fromJson(item))

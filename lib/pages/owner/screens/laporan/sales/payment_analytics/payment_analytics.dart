@@ -1459,6 +1459,10 @@ class _PaymentAnalyticsPageState extends State<PaymentAnalyticsPage> {
         return 'E-Wallet';
       case 'qris':
         return 'QRIS';
+      case 'qris_static':
+        return 'QRIS';
+      case 'qris_dynamic':
+        return 'QRIS';
       default:
         return method.replaceAll('_', ' ').toUpperCase();
     }

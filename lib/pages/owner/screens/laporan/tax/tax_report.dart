@@ -70,7 +70,7 @@ class _TaxReportScreenState extends State<TaxReportScreen>
       });
     } catch (e) {
       setState(() => isLoading = false);
-      _showErrorDialog('Gagal memuat laporan: $e');
+      _showErrorDialog('Gagal memuat laporan, periksa koneksi anda.');
     }
   }
 

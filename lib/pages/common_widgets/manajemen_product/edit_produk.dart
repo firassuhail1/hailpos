@@ -95,6 +95,12 @@ class _EditProdukState extends State<EditProduk> {
     'dozen',
   ];
 
+  bool _isLoadingCategories = false;
+  bool _isLoadingAvailableProducts = false;
+  String? _categoryError;
+  String? _attributeError;
+  String? _availableProductsError;
+
   @override
   void initState() {
     super.initState();
@@ -106,6 +112,11 @@ class _EditProdukState extends State<EditProduk> {
   }
 
   void _fetchAvailableProducts() async {
+    setState(() {
+      _isLoadingAvailableProducts = true;
+      _availableProductsError = null;
+    });
+
     try {
       final outlet = await MainServices().getOutlet();
       final result = await ProductServices().fetchProducts('for-list');
@@ -113,10 +124,16 @@ class _EditProdukState extends State<EditProduk> {
         setState(() {
           _availableProducts = result;
           outletId = outlet?.id;
+          _isLoadingAvailableProducts = false;
         });
       }
     } catch (e) {
-      debugPrint('Error fetching products: $e');
+      if (mounted) {
+        setState(() {
+          _isLoadingAvailableProducts = false;
+          _availableProductsError = e.toString();
+        });
+      }
     }
   }
 
@@ -305,6 +322,22 @@ class _EditProdukState extends State<EditProduk> {
         const SizedBox(height: 20),
         const Divider(),
         const SizedBox(height: 20),
+
+        if (_isLoadingAvailableProducts)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: CircularProgressIndicator(color: Colors.cyan),
+            ),
+          )
+        else if (_availableProductsError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: _buildFetchErrorBanner(
+              _availableProductsError!,
+              _fetchAvailableProducts,
+            ),
+          ),
 
         BundleItemsForm(
           bundleItems: _bundleItems,
@@ -638,28 +671,43 @@ class _EditProdukState extends State<EditProduk> {
   }
 
   void _fetchCategory() async {
-    final result = await CategoryServices().fetchCategories();
-    List<Category> filteredCategories = result.toList();
-    if (mounted) {
-      setState(() {
-        categories = filteredCategories;
+    setState(() {
+      _isLoadingCategories = true;
+      _categoryError = null;
+    });
 
-        if (widget.product.categoryId != null) {
-          try {
-            _selectedCategory = categories?.firstWhere(
-              (cat) => cat.id == widget.product.categoryId,
-            );
-          } catch (e) {
-            debugPrint('Category not found: $e');
+    try {
+      final result = await CategoryServices().fetchCategories();
+      if (mounted) {
+        setState(() {
+          categories = result.toList();
+          _isLoadingCategories = false;
+
+          if (widget.product.categoryId != null) {
+            try {
+              _selectedCategory = categories?.firstWhere(
+                (cat) => cat.id == widget.product.categoryId,
+              );
+            } catch (e) {
+              debugPrint('Category not found: $e');
+            }
           }
-        }
-      });
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoadingCategories = false;
+          _categoryError = e.toString();
+        });
+      }
     }
   }
 
   Future<void> _fetchAttributes() async {
     setState(() {
       _isLoadingAttributes = true;
+      _attributeError = null;
     });
 
     try {
@@ -671,16 +719,47 @@ class _EditProdukState extends State<EditProduk> {
         });
       }
     } catch (e) {
-      debugPrint('Error fetching attributes: $e');
       if (mounted) {
         setState(() {
           _isLoadingAttributes = false;
+          _attributeError = e.toString();
         });
       }
     }
   }
 
   void _showAddVariantDialog() {
+    // ✅ Cek error atribut dulu
+    if (_attributeError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.wifi_off_rounded, color: Colors.white, size: 16),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('Gagal memuat atribut, periksa koneksi internet'),
+              ),
+              GestureDetector(
+                onTap: _fetchAttributes,
+                child: const Text(
+                  'Coba Lagi',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: Colors.orange,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+      return; // ✅ Stop, jangan buka dialog
+    }
+
     if (attributes == null || attributes!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -2616,57 +2695,40 @@ class _EditProdukState extends State<EditProduk> {
                     hint: "Masukkan nama produk",
                   ),
                   const SizedBox(height: 16),
-                  categories != null && categories!.isNotEmpty
-                      ? _buildDropdown<Category>(
-                        label: "Kategori",
-                        value: _selectedCategory,
-                        hint: "Pilih kategori produk",
-                        items:
-                            categories!.map<DropdownMenuItem<Category>>((
-                              Category category,
-                            ) {
-                              return DropdownMenuItem<Category>(
-                                value: category,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 12,
-                                  ),
-                                  child: Text(category.name ?? ""),
+                  // Ganti bagian kategori yang lama
+                  if (_isLoadingCategories)
+                    const Center(
+                      child: CircularProgressIndicator(color: Colors.cyan),
+                    )
+                  else if (_categoryError != null)
+                    _buildFetchErrorBanner(_categoryError!, _fetchCategory)
+                  else if (categories != null && categories!.isNotEmpty)
+                    _buildDropdown<Category>(
+                      label: "Kategori",
+                      value: _selectedCategory,
+                      hint: "Pilih kategori produk",
+                      items:
+                          categories!.map<DropdownMenuItem<Category>>((cat) {
+                            return DropdownMenuItem<Category>(
+                              value: cat,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
                                 ),
-                              );
-                            }).toList(),
-                        onChanged: (Category? newValue) {
-                          setState(() {
-                            _selectedCategory = newValue;
-                          });
-                        },
-                      )
-                      : Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.orange.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.orange.withOpacity(0.3),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.warning_amber,
-                              color: Colors.orange,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                'Tidak ada kategori tersedia',
-                                style: TextStyle(color: Colors.orange[800]),
+                                child: Text(cat.name ?? ""),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
+                            );
+                          }).toList(),
+                      onChanged: (Category? newValue) {
+                        setState(() => _selectedCategory = newValue);
+                      },
+                    )
+                  else
+                    _buildFetchErrorBanner(
+                      'Tidak ada kategori',
+                      _fetchCategory,
+                    ),
                 ],
               ),
               _buildSectionCard(
@@ -2934,6 +2996,55 @@ class _EditProdukState extends State<EditProduk> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  bool _isOfflineError(String error) {
+    return error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('ClientException');
+  }
+
+  Widget _buildFetchErrorBanner(String error, VoidCallback onRetry) {
+    final isOffline = _isOfflineError(error);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.orange.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.orange.withOpacity(0.25)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isOffline ? Icons.wifi_off_rounded : Icons.cloud_off_rounded,
+            color: Colors.orange,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              isOffline ? 'Tidak ada koneksi internet' : 'Gagal memuat data',
+              style: TextStyle(fontSize: 13, color: Colors.orange[800]),
+            ),
+          ),
+          GestureDetector(
+            onTap: onRetry,
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.orange.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Icon(
+                Icons.refresh_rounded,
+                color: Colors.orange,
+                size: 16,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

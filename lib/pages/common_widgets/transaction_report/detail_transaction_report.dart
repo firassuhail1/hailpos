@@ -1111,6 +1111,8 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
         return 'Bank';
       case 'e-wallet':
         return 'E-Wallet';
+      case 'qris':
+        return 'QRIS';
       case 'qris_static':
         return 'QRIS';
       case 'qris_dynamic':

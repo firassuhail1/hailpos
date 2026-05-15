@@ -58,7 +58,7 @@ class _MySchedulePageState extends State<MySchedulePage> {
       }
     } catch (e) {
       setState(() => _isLoading = false);
-      _showErrorSnackBar('Gagal memuat jadwal: $e');
+      _showErrorSnackBar('Gagal memuat jadwal, periksa koneksi anda.');
     }
   }
 

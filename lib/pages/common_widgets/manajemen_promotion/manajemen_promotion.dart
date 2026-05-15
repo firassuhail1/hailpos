@@ -23,6 +23,9 @@ class _PromotionListPageState extends State<PromotionListPage> {
   bool _hasMore = true;
   int _currentPage = 1;
 
+  bool _hasError = false;
+  String _errorMessage = '';
+
   // Filters
   bool? _filterActive;
   String? _filterType;
@@ -55,6 +58,7 @@ class _PromotionListPageState extends State<PromotionListPage> {
 
     setState(() {
       _isLoading = true;
+      _hasError = false;
       if (refresh) {
         _promotions = [];
         _currentPage = 1;
@@ -87,10 +91,27 @@ class _PromotionListPageState extends State<PromotionListPage> {
           _hasMore = data['current_page'] < data['last_page'];
           _isLoading = false;
         });
+      } else {
+        // ✅ result['success'] == false juga harus set error
+        setState(() {
+          _isLoading = false;
+          if (_promotions.isEmpty) {
+            _hasError = true;
+            _errorMessage = result['message'] ?? '';
+          }
+        });
       }
     } catch (e) {
-      setState(() => _isLoading = false);
-      _showError('Gagal memuat data promo');
+      setState(() {
+        _isLoading = false;
+        if (_promotions.isEmpty) {
+          _hasError = true;
+          _errorMessage = e.toString();
+        } else {
+          // Data lama masih ada, cukup snackbar
+          _showError(e.toString());
+        }
+      });
     }
   }
 
@@ -351,6 +372,8 @@ class _PromotionListPageState extends State<PromotionListPage> {
                   child: CircularProgressIndicator(color: Color(0xFF00BCD4)),
                 ),
               )
+            else if (_hasError && _promotions.isEmpty) // ✅ tambah kondisi ini
+              SliverFillRemaining(child: _buildErrorState())
             else if (_promotions.isEmpty)
               SliverFillRemaining(child: _buildEmptyState())
             else
@@ -819,6 +842,100 @@ class _PromotionListPageState extends State<PromotionListPage> {
     );
   }
 
+  Widget _buildErrorState() {
+    final bool isOffline =
+        _errorMessage.contains('SocketException') ||
+        _errorMessage.contains('Failed host lookup') ||
+        _errorMessage.contains('ClientException');
+
+    final bool isTimeout =
+        _errorMessage.contains('timeout') ||
+        _errorMessage.contains('TimeoutException');
+
+    final String title;
+    final String message;
+    final IconData icon;
+    final Color iconColor;
+    final Color bgColor;
+
+    if (isOffline) {
+      title = 'Tidak Ada Koneksi Internet';
+      message = 'Periksa koneksi Wi-Fi atau data seluler Anda, lalu coba lagi.';
+      icon = Icons.wifi_off_rounded;
+      iconColor = Colors.orange[700]!;
+      bgColor = Colors.orange;
+    } else if (isTimeout) {
+      title = 'Koneksi Timeout';
+      message = 'Server terlalu lama merespons. Coba lagi beberapa saat.';
+      icon = Icons.timer_off_rounded;
+      iconColor = Colors.orange[700]!;
+      bgColor = Colors.orange;
+    } else {
+      title = 'Gagal Memuat Data';
+      message = 'Terjadi kesalahan pada server. Silakan coba lagi.';
+      icon = Icons.cloud_off_rounded;
+      iconColor = Colors.red[400]!;
+      bgColor = Colors.red;
+    }
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(
+                color: bgColor.withOpacity(0.08),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 56, color: iconColor),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey[800],
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[500],
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _loadPromotions(refresh: true),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Coba Lagi'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF00BCD4),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 0,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showSuccess(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -836,19 +953,37 @@ class _PromotionListPageState extends State<PromotionListPage> {
     );
   }
 
+  String _getFriendlyError(String error) {
+    if (error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('ClientException')) {
+      return 'Tidak ada koneksi internet. Periksa jaringan Anda.';
+    }
+    if (error.contains('timeout') || error.contains('TimeoutException')) {
+      return 'Koneksi timeout. Coba lagi beberapa saat.';
+    }
+    return 'Terjadi kesalahan. Silakan coba lagi.';
+  }
+
   void _showError(String message) {
+    final friendly = _getFriendlyError(message);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.error, color: Colors.white),
+            const Icon(Icons.error_outline_rounded, color: Colors.white),
             const SizedBox(width: 8),
-            Expanded(child: Text(message)),
+            Expanded(child: Text(friendly)),
           ],
         ),
-        backgroundColor: Colors.red,
+        backgroundColor: Colors.red[700],
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        action: SnackBarAction(
+          label: 'Coba Lagi',
+          textColor: Colors.white,
+          onPressed: () => _loadPromotions(refresh: true),
+        ),
       ),
     );
   }

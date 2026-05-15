@@ -219,6 +219,10 @@ class ProductAttributeLocal extends Table {
   @JsonKey('is_active')
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
 
+  // ✅ simpan values sebagai JSON string
+  @JsonKey('values_json')
+  TextColumn get valuesJson => text().withDefault(const Constant('[]'))();
+
   @JsonKey('created_at')
   DateTimeColumn get createdAt => dateTime().nullable()();
 
@@ -230,10 +234,14 @@ class ProductBundleItemLocal extends Table {
   IntColumn get id => integer().autoIncrement()();
 
   @JsonKey('bundle_product_id')
+  // Letakkan di sini, sebelum "IntColumn get..."
+  @ReferenceName('bundleProductRefs')
   IntColumn get bundleProductId =>
       integer().references(Products, #id, onDelete: KeyAction.cascade)();
 
   @JsonKey('item_product_id')
+  // Dan di sini untuk membedakannya
+  @ReferenceName('itemProductRefs')
   IntColumn get itemProductId =>
       integer().nullable().references(Products, #id)();
 
@@ -295,13 +303,26 @@ class CashierSessionLocal extends Table {
   // Field untuk ringkasan penjualan (diupdate setiap ada transaksi offline)
   @JsonKey('total_sales_cash')
   RealColumn get totalSalesCash => real().withDefault(const Constant(0.0))();
+  @JsonKey('total_refund_cash')
+  RealColumn get totalRefundCash => real().withDefault(const Constant(0.0))();
+
   @JsonKey('total_sales_e_wallet')
   RealColumn get totalSalesEWallet => real().withDefault(const Constant(0.0))();
+  @JsonKey('total_refund_e_wallet')
+  RealColumn get totalRefundEWallet =>
+      real().withDefault(const Constant(0.0))();
+
   @JsonKey('total_sales_bank_transfer')
   RealColumn get totalSalesBankTransfer =>
       real().withDefault(const Constant(0.0))();
+  @JsonKey('total_refund_bank_transfer')
+  RealColumn get totalRefundBankTransfer =>
+      real().withDefault(const Constant(0.0))();
+
   @JsonKey('total_sales_qris')
   RealColumn get totalSalesQris => real().withDefault(const Constant(0.0))();
+  @JsonKey('total_refund_qris')
+  RealColumn get totalRefundQris => real().withDefault(const Constant(0.0))();
 
   @JsonKey('total_cash_in')
   RealColumn get totalCashIn => real().withDefault(const Constant(0.0))();
@@ -311,6 +332,9 @@ class CashierSessionLocal extends Table {
   TextColumn get notes => text().nullable()();
   @JsonKey('cash_difference')
   RealColumn get cashDifference => real().nullable()();
+
+  @JsonKey('device_name')
+  TextColumn get deviceName => text().nullable()();
 
   // Status: 'open', 'closed', 'abandoned', 'pending_approval'
   TextColumn get status => text().withDefault(const Constant('open'))();
@@ -819,8 +843,6 @@ class OutletsLocal extends Table {
     ProductVariantLocal,
     ProductAttributeLocal,
     ProductBundleItemLocal,
-    CategoryLocal,
-    CategoryLocal,
     PaymentMethods,
     PendingRequest,
     SettingsTransaction,
@@ -838,7 +860,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration {
@@ -867,6 +889,16 @@ class AppDatabase extends _$AppDatabase {
     await batch((batch) {
       // mode insertOrReplace artinya: jika ID sudah ada, dia UPDATE. Jika belum, dia INSERT.
       batch.insertAll(categoryLocal, list, mode: InsertMode.insertOrReplace);
+    });
+  }
+
+  Future<void> upsertAttributes(List<ProductAttributeLocalData> list) async {
+    await batch((batch) {
+      batch.insertAll(
+        productAttributeLocal,
+        list,
+        mode: InsertMode.insertOrReplace,
+      );
     });
   }
 
@@ -917,6 +949,9 @@ class AppDatabase extends _$AppDatabase {
 
   Future<List<CategoryLocalData>> getAllCategories() =>
       select(categoryLocal).get();
+
+  Future<List<ProductAttributeLocalData>> getAllAttributes() =>
+      select(productAttributeLocal).get();
 
   Future<Product?> getProductById(int id) =>
       (select(products)..where((p) => p.id.equals(id))).getSingleOrNull();

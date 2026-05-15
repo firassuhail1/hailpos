@@ -43,16 +43,10 @@ class _SalesReportPageState extends State<SalesReportPage> {
 
   void _setDefaultPeriod() {
     final now = DateTime.now();
-    final today = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    ); // Menghilangkan komponen waktu (jam, menit, detik)
+    final today = DateTime(now.year, now.month, now.day);
 
     controller.setDateRange(
-      // Start Date: Hari ini
       DateFormat('yyyy-MM-dd').format(today),
-      // End Date: Hari ini
       DateFormat('yyyy-MM-dd').format(today),
     );
   }
@@ -67,7 +61,6 @@ class _SalesReportPageState extends State<SalesReportPage> {
     if (period == 'custom' && start != null && end != null) {
       controller.setDateRange(start, end);
     } else {
-      // Handle other predefined periods
       final now = DateTime.now();
       DateTime startDate;
       DateTime endDate = now;
@@ -148,20 +141,25 @@ class _SalesReportPageState extends State<SalesReportPage> {
   Widget _buildBody() {
     return Consumer<SalesReportController>(
       builder: (context, controller, child) {
-        if (controller.isLoading && controller.dashboardData == null) {
+        // ✅ Pakai isDashboardLoading, bukan isLoading
+        if (controller.isDashboardLoading && controller.dashboardData == null) {
           return _buildLoadingState();
         }
 
-        if (controller.error != null && controller.dashboardData == null) {
-          return _buildErrorState(controller.error!);
+        // ✅ Pakai dashboardError, bukan error
+        if (controller.dashboardError != null &&
+            controller.dashboardData == null) {
+          return _buildErrorState(controller.dashboardError!);
         }
+
+        print('controller dashboard error : ${controller.dashboardError}');
+        print('controller dashboard data : ${controller.dashboardData}');
 
         return RefreshIndicator(
           onRefresh: () => controller.loadDashboard(),
           color: const Color(0xFF00BCD4),
           child: CustomScrollView(
             slivers: [
-              // Period Selector
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -171,45 +169,41 @@ class _SalesReportPageState extends State<SalesReportPage> {
                   ),
                 ),
               ),
-
-              // Quick Actions
               SliverToBoxAdapter(child: _buildQuickActions()),
+              // ✅ Banner offline muncul di atas konten jika refresh gagal
+              if (controller.dashboardError != null &&
+                  controller.dashboardData != null)
+                SliverToBoxAdapter(
+                  child: _buildOfflineBanner(controller.dashboardError!),
+                ),
 
-              // Summary Cards
               if (controller.dashboardData != null) ...[
                 SliverToBoxAdapter(
                   child: _buildSummarySection(
                     controller.dashboardData!.summary,
                   ),
                 ),
-
-                // Charts & Data
                 SliverToBoxAdapter(
                   child: _buildSalesChart(
                     controller.dashboardData!.summary.currentPeriod,
                   ),
                 ),
-
                 SliverToBoxAdapter(
                   child: _buildPaymentBreakdown(
                     controller.dashboardData!.paymentBreakdown,
                   ),
                 ),
-
                 SliverToBoxAdapter(
                   child: HourlySalesTrendWidget(
                     hourlyData: controller.dashboardData!.hourlyTrend,
                   ),
                 ),
-
                 SliverToBoxAdapter(
                   child: _buildTopProducts(
                     controller.dashboardData!.topProducts,
                   ),
                 ),
               ],
-
-              // Bottom padding
               SliverPadding(padding: EdgeInsets.only(bottom: 80)),
             ],
           ),
@@ -231,49 +225,93 @@ class _SalesReportPageState extends State<SalesReportPage> {
     );
   }
 
+  // ✅ Error state profesional — tidak tampilkan pesan teknis
   Widget _buildErrorState(String error) {
+    // Deteksi jenis error tanpa expose detail teknis
+    final bool isOffline =
+        error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('NetworkException') ||
+        error.contains('ClientException');
+
+    final bool isTimeout =
+        error.contains('timeout') || error.contains('TimeoutException');
+
+    final String title;
+    final String message;
+    final IconData icon;
+    final Color color;
+
+    if (isOffline) {
+      title = 'Tidak Ada Koneksi';
+      message = 'Periksa koneksi internet Anda, lalu coba lagi.';
+      icon = Icons.wifi_off_rounded;
+      color = Colors.orange;
+    } else if (isTimeout) {
+      title = 'Koneksi Timeout';
+      message =
+          'Server terlalu lama merespons. Periksa koneksi Anda dan coba lagi.';
+      icon = Icons.timer_off_rounded;
+      color = Colors.orange;
+    } else {
+      title = 'Gagal Memuat Data';
+      message =
+          'Terjadi kesalahan pada server. Silakan coba beberapa saat lagi.';
+      icon = Icons.cloud_off_rounded;
+      color = Colors.red;
+    }
+
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(28),
               decoration: BoxDecoration(
-                color: Colors.red[50],
+                color: color.withOpacity(0.08),
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                Icons.error_outline,
-                size: 64,
-                color: Colors.red[400],
-              ),
+              child: Icon(icon, size: 56, color: color),
             ),
             const SizedBox(height: 24),
             Text(
-              'Gagal Memuat Laporan',
+              title,
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
                 color: Colors.grey[800],
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              error,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey[600]),
             ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed:
-                  () => context.read<SalesReportController>().loadDashboard(),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Coba Lagi'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Color(0xFF00BCD4),
-                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            const SizedBox(height: 10),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[500],
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed:
+                    () => context.read<SalesReportController>().loadDashboard(),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Coba Lagi'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF00BCD4),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 0,
+                ),
               ),
             ),
           ],
@@ -405,8 +443,6 @@ class _SalesReportPageState extends State<SalesReportPage> {
             ),
           ),
           SizedBox(height: 12),
-
-          // Row 1: Total Penjualan & Laba
           Row(
             children: [
               Expanded(
@@ -431,8 +467,6 @@ class _SalesReportPageState extends State<SalesReportPage> {
             ],
           ),
           SizedBox(height: 12),
-
-          // Row 2: Transaksi & Rata-rata
           Row(
             children: [
               Expanded(
@@ -760,9 +794,9 @@ class _SalesReportPageState extends State<SalesReportPage> {
 
   Widget _buildProductItem(dynamic product, int rank) {
     Color getRankColor(int rank) {
-      if (rank == 1) return Color(0xFFFFD700); // Gold
-      if (rank == 2) return Color(0xFFC0C0C0); // Silver
-      if (rank == 3) return Color(0xFFCD7F32); // Bronze
+      if (rank == 1) return Color(0xFFFFD700);
+      if (rank == 2) return Color(0xFFC0C0C0);
+      if (rank == 3) return Color(0xFFCD7F32);
       return Color(0xFF00BCD4);
     }
 
@@ -826,6 +860,112 @@ class _SalesReportPageState extends State<SalesReportPage> {
     );
   }
 
+  Widget _buildOfflineBanner(String error) {
+    final bool isOffline =
+        error.contains('SocketException') ||
+        error.contains('Failed host lookup') ||
+        error.contains('NetworkException') ||
+        error.contains('ClientException');
+
+    final bool isTimeout =
+        error.contains('timeout') || error.contains('TimeoutException');
+
+    final String title;
+    final String message;
+    final IconData icon;
+
+    if (isOffline) {
+      title = 'Tidak Ada Koneksi Internet';
+      message =
+          'Data yang ditampilkan adalah data terakhir yang berhasil dimuat. Periksa koneksi Anda lalu tarik ke bawah untuk memperbarui.';
+      icon = Icons.wifi_off_rounded;
+    } else if (isTimeout) {
+      title = 'Koneksi Timeout';
+      message =
+          'Server tidak merespons. Data yang ditampilkan mungkin belum terbaru. Tarik ke bawah untuk mencoba lagi.';
+      icon = Icons.timer_off_rounded;
+    } else {
+      title = 'Gagal Memperbarui Data';
+      message =
+          'Terjadi kesalahan saat memperbarui. Data yang ditampilkan adalah data terakhir yang tersedia.';
+      icon = Icons.sync_problem_rounded;
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.orange.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.orange.withOpacity(0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.orange.withOpacity(0.15),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: Colors.orange[700], size: 18),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.orange[800],
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  message,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.orange[700],
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                GestureDetector(
+                  onTap:
+                      () =>
+                          context.read<SalesReportController>().loadDashboard(),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.refresh_rounded,
+                        size: 14,
+                        color: Colors.orange[800],
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Perbarui Sekarang',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.orange[800],
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   IconData _getPaymentIcon(String method) {
     switch (method) {
       case 'cash':
@@ -842,8 +982,6 @@ class _SalesReportPageState extends State<SalesReportPage> {
   }
 
   void _showFilterDialog() {
-    // final controller = context.read<SalesReportController>();
-
     showDialog(
       context: context,
       builder:
@@ -960,15 +1098,6 @@ class _SalesReportPageState extends State<SalesReportPage> {
                     _exportReport('excel');
                   },
                 ),
-                // _buildExportOption(
-                //   icon: Icons.description,
-                //   title: 'CSV',
-                //   color: Colors.blue,
-                //   onTap: () {
-                //     Navigator.pop(context);
-                //     _exportReport('csv');
-                //   },
-                // ),
               ],
             ),
             actions: [
@@ -1035,19 +1164,6 @@ class _SalesReportPageState extends State<SalesReportPage> {
         reportType: 'transactions',
         context: context,
       );
-
-      // ScaffoldMessenger.of(context).showSnackBar(
-      //   SnackBar(
-      //     content: Row(
-      //       children: [
-      //         Icon(Icons.check_circle, color: Colors.white),
-      //         SizedBox(width: 12),
-      //         Text('Laporan berhasil diexport'),
-      //       ],
-      //     ),
-      //     backgroundColor: Colors.green,
-      //   ),
-      // );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1055,7 +1171,7 @@ class _SalesReportPageState extends State<SalesReportPage> {
             children: [
               Icon(Icons.error, color: Colors.white),
               SizedBox(width: 12),
-              Expanded(child: Text('Gagal export: $e')),
+              Expanded(child: Text('Gagal mengexport laporan')),
             ],
           ),
           backgroundColor: Colors.red,

@@ -58,7 +58,7 @@ class _OpenNotaListPageState extends State<OpenNotaListPage> {
         _searchQuery = '';
       });
     } catch (e) {
-      _showError('Gagal memuat data: $e');
+      _showError('Gagal memuat data, periksa koneksi anda.');
     } finally {
       setState(() => _isLoading = false);
     }
