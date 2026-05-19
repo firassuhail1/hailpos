@@ -22,7 +22,6 @@ import 'package:pos/utils/secure_storage.dart';
 import 'package:pos/utils/formatter.dart';
 import 'package:pos/database/local_database.dart' as db;
 import 'package:pos/controller/promotion_controller.dart';
-import 'package:pos/database/local_database_extensions.dart';
 
 class PosController with ChangeNotifier {
   // Services
@@ -327,7 +326,7 @@ class PosController with ChangeNotifier {
             );
           }).toList();
 
-      _filteredProducts = _products;
+      // _filteredProducts = _products;
       _isUsingCachedData = true;
       notifyListeners();
     } catch (e) {
@@ -342,7 +341,7 @@ class PosController with ChangeNotifier {
 
       // Update state
       _products = freshProducts;
-      _filteredProducts = freshProducts;
+      // _filteredProducts = freshProducts;
       _isUsingCachedData = false;
 
       debugPrint("✅ Fetched ${freshProducts.length} fresh products from API");
@@ -367,7 +366,7 @@ class PosController with ChangeNotifier {
   /// 🔄 BACKGROUND: Update cache tanpa blocking UI
   Future<void> _updateCacheInBackground(List<Product> products) async {
     try {
-      final outlet = await MainServices().getOutlet();
+      // final outlet = await MainServices().getOutlet();
 
       List<db.Product> productsForDrift = [];
       List<db.CategoryLocalData> categoriesForDrift = [];

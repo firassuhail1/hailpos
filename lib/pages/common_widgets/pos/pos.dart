@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_multi_formatter/flutter_multi_formatter.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
@@ -148,7 +149,6 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
   void _setupCategories() {
     final posController = context.read<PosController>();
 
-    // 1. Ekstrak kategori seperti biasa
     final categoryMap = <String, String>{};
     for (var product in posController.products) {
       if (product.category != null) {
@@ -167,33 +167,38 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
       ...sortedEntries.map((e) => {'id': e.key, 'name': e.value}).toList(),
     ];
 
-    // 2. CEK: Apakah data kategori benar-benar berubah?
-    // Kita ubah ke string untuk pembanding yang cepat
     String currentRaw = newCategories.toString();
-    if (currentRaw == _lastCategoriesRaw) {
-      return; // Berhenti di sini! Jangan reset TabController jika data sama
-    }
+    if (currentRaw == _lastCategoriesRaw) return;
 
-    // 3. Jika benar-benar berbeda (misal: baru beres load cache atau API), baru update
     _lastCategoriesRaw = currentRaw;
+
+    // ✅ Simpan selected category ID sebelum reset
+    final previousCategoryId = _selectedCategoryId;
+
     _categories = newCategories;
 
-    // Setup tab controller baru hanya jika data berubah
+    // ✅ Cari index yang sesuai dengan kategori yang sedang dipilih
+    int initialIndex = newCategories.indexWhere(
+      (cat) => cat['id'] == previousCategoryId,
+    );
+    if (initialIndex < 0) initialIndex = 0;
+
+    _tabController?.removeListener(_tabListener);
     _tabController?.dispose();
-    _tabController = TabController(length: _categories.length, vsync: this);
+    _tabController = TabController(
+      length: _categories.length,
+      vsync: this,
+      initialIndex: initialIndex, // ✅ Restore ke tab yang sama
+    );
 
-    _tabController!.addListener(() {
-      if (!_tabController!.indexIsChanging) {
-        setState(() {
-          _selectedCategoryId = _categories[_tabController!.index]['id']!;
-          _filterProductsByCategory();
-        });
-      }
-    });
+    _tabController!.addListener(_tabListener);
 
-    // Gunakan post frame callback jika dipanggil dari didChangeDependencies
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        // ✅ Re-apply filter sesuai kategori yang aktif
+        _filterProductsByCategory();
+      }
     });
   }
 
@@ -380,6 +385,7 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
                         notes: _notesController.text,
                       );
 
+                      Navigator.pop(context);
                       setState(() {
                         _draftOrders.add(newDraft);
                       });
@@ -456,9 +462,11 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
     controller.clearCart();
 
     for (var draftItem in draft.items) {
-      final product = controller.products.firstWhere(
+      final productOrNull = controller.products.firstWhereOrNull(
         (p) => p.id.toString() == draftItem.productId,
       );
+      if (productOrNull == null) continue; // skip item yang sudah tidak ada
+      final product = productOrNull;
 
       late dynamic variant;
 
@@ -504,6 +512,7 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
                 onPressed: () async {
                   setState(() {
                     _draftOrders.removeWhere((d) => d.id == draft.id);
+                    if (_draftOrders.isEmpty) _showDraftPanel = false;
                   });
 
                   await storage.write(
@@ -663,7 +672,7 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
       children: [
         _buildHeader(),
         _buildTabBar(),
-        _buildOrderType(),
+        _buildOrderType(controller),
         _buildProductList(controller),
         _buildDraftOrdersBar(controller),
         _buildCartFooter(controller),
@@ -680,7 +689,7 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
             children: [
               _buildHeader(),
               _buildTabBar(),
-              _buildOrderType(),
+              _buildOrderType(controller),
               _buildProductList(controller, isTablet: isTablet),
               _buildDraftOrdersBar(controller),
             ],
@@ -982,7 +991,9 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
                           ? IconButton(
                             onPressed: () {
                               _searchController.clear();
-                              _filterProductsByCategory();
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                _filterProductsByCategory();
+                              });
                             },
                             icon: const Icon(
                               Icons.close,
@@ -1106,8 +1117,8 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildOrderType() {
-    final controller = context.read<PosController>();
+  Widget _buildOrderType(PosController controller) {
+    // final controller = context.read<PosController>();
 
     return Padding(
       padding: const EdgeInsets.only(top: 16, left: 16, right: 16),
@@ -1366,7 +1377,7 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
               crossAxisSpacing: 10,
               mainAxisSpacing: 10,
               itemBuilder: (context, index) {
-                return _buildCustomAmountCard();
+                return _buildCustomAmountCard(controller);
               },
             ),
             const SizedBox(height: 32),
@@ -1403,7 +1414,7 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
       itemBuilder: (context, index) {
         // ⭐ Item pertama (index 0) adalah Custom Amount Card
         if (index == 0) {
-          return _buildCustomAmountCard();
+          return _buildCustomAmountCard(controller);
         }
 
         // ⭐ Product cards dimulai dari index 1
@@ -2382,9 +2393,7 @@ class _PosState extends State<Pos> with TickerProviderStateMixin {
     });
   }
 
-  Widget _buildCustomAmountCard() {
-    final controller = context.read<PosController>();
-
+  Widget _buildCustomAmountCard(PosController controller) {
     return GestureDetector(
       onTap: () => showCustomItemDialog(context, controller),
       child: Container(

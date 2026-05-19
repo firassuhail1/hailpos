@@ -1,5 +1,5 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pos/pages/karyawan/screens/karyawan_dashboard.dart';
 
 class HomePageKaryawan extends StatefulWidget {
@@ -22,7 +22,8 @@ class _HomePageKaryawanState extends State<HomePageKaryawan> {
           }
           final bool shouldPop = await _showBackDialog(context) ?? false;
           if (context.mounted && shouldPop) {
-            Navigator.pop(context, result);
+            // Navigator.pop(context, result);
+            SystemNavigator.pop();
           }
         },
         child: KaryawanDashboard(),
@@ -101,7 +102,7 @@ class _HomePageKaryawanState extends State<HomePageKaryawan> {
                     Expanded(
                       child: ElevatedButton(
                         onPressed: () {
-                          exit(0);
+                          SystemNavigator.pop();
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.cyan[700],

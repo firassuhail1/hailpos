@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pos/pages/manajer/screens/manager_dashboard.dart';
 import 'package:pos/utils/showdialog.dart';
+import 'package:flutter/services.dart';
 
 class HomePageManager extends StatefulWidget {
   const HomePageManager({super.key});
@@ -17,16 +18,16 @@ class _HomePageManagerState extends State<HomePageManager> {
       body: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, result) async {
-          if (didPop) {
-            return;
-          }
+          if (didPop) return;
+
           final bool shouldPop = await confirmDialog(
             context,
             "Peringatan",
             "Apakah anda yakin ingin keluar dari aplikasi?",
           );
+
           if (context.mounted && shouldPop) {
-            Navigator.pop(context, result);
+            SystemNavigator.pop(); // ← ganti ini
           }
         },
         child: ManagerDashboard(),

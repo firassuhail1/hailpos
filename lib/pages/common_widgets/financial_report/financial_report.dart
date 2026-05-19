@@ -1020,8 +1020,11 @@ class _FinancialReportPageState extends State<FinancialReportPage> {
   }
 
   Future<void> _exportReport(String format) async {
+    final scaffoldMessenger = ScaffoldMessenger.of(context); // ← simpan dulu
+    final ctrl = _controller;
+
     try {
-      ScaffoldMessenger.of(context).showSnackBar(
+      scaffoldMessenger.showSnackBar(
         SnackBar(
           content: Row(
             children: [
@@ -1042,7 +1045,7 @@ class _FinancialReportPageState extends State<FinancialReportPage> {
         ),
       );
 
-      await _controller.exportReport(
+      await ctrl.exportReport(
         startDate: _controller.startDate!,
         endDate: _controller.endDate!,
         format: format,
@@ -1063,7 +1066,7 @@ class _FinancialReportPageState extends State<FinancialReportPage> {
       //   ),
       // );
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      scaffoldMessenger.showSnackBar(
         SnackBar(
           content: Row(
             children: [

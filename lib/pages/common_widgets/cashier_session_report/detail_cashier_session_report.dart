@@ -1,8 +1,8 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_multi_formatter/flutter_multi_formatter.dart';
 import 'package:pos/models/CashierSessionReport.dart';
 import 'package:pos/pages/common_widgets/cashier_session_report/cashmovement_detail_page.dart';
+import 'package:pos/pages/common_widgets/cashier_session_report/widgets/koreksi_kas_bottom_sheet.dart';
 import 'package:pos/pages/karyawan/screens/transaction/cashier_session_transaction_report_page.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -738,16 +738,50 @@ class _CashierSessionReportDetailPageState
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: SizedBox(
         width: double.infinity,
-        child: ElevatedButton.icon(
-          onPressed: () => _showAdjustDialog(detail),
-          icon: const Icon(Icons.edit),
-          label: const Text('Koreksi Selisih Kas'),
+        child: ElevatedButton(
+          onPressed: () => _showAdjustSheet(detail),
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.orange[600],
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 16),
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            padding: EdgeInsets.zero,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.orange[700]!, Colors.deepOrange[500]!],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.orange.withOpacity(0.4),
+                  blurRadius: 12,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.tune_rounded, color: Colors.white, size: 20),
+                  SizedBox(width: 10),
+                  Text(
+                    'Koreksi Selisih Kas',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -975,106 +1009,11 @@ class _CashierSessionReportDetailPageState
     );
   }
 
-  void _showAdjustDialog(detail) {
-    final controller = context.read<CashierSessionReportController>();
-    final amountController = TextEditingController();
-    final reasonController = TextEditingController();
-
-    showDialog(
+  void _showAdjustSheet(CashierSessionDetail detail) {
+    showKoreksiKasSheet(
       context: context,
-      builder:
-          (context) => AlertDialog(
-            title: const Text('Koreksi Selisih Kas'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Selisih saat ini: ${currencyFormat.format(detail.cashSummary.cashDifference)}',
-                  style: TextStyle(
-                    color: Colors.red[700],
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: amountController,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    CurrencyInputFormatter(
-                      thousandSeparator: ThousandSeparator.Period,
-                      mantissaLength: 0,
-                    ),
-                  ],
-                  decoration: const InputDecoration(
-                    labelText: 'Jumlah Kas Akhir yang Benar',
-                    border: OutlineInputBorder(),
-                    prefixText: 'Rp ',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: reasonController,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Alasan Koreksi',
-                    border: OutlineInputBorder(),
-                    hintText: 'Contoh: Ada uang yang tertinggal di laci',
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Batal'),
-              ),
-              ElevatedButton(
-                onPressed: () async {
-                  if (amountController.text.isEmpty ||
-                      reasonController.text.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Semua field harus diisi')),
-                    );
-                    return;
-                  }
-
-                  final amount = double.tryParse(
-                    amountController.text.replaceAll('.', ''),
-                  );
-                  if (amount == null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Jumlah tidak valid')),
-                    );
-                    return;
-                  }
-
-                  final success = await controller.adjustCashDifference(
-                    sessionId: widget.sessionId,
-                    correctEndingAmount: amount,
-                    adjustmentReason: reasonController.text,
-                  );
-
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          success
-                              ? 'Selisih kas berhasil dikoreksi'
-                              : controller.errorMessage ??
-                                  'Gagal melakukan koreksi',
-                        ),
-                        backgroundColor: success ? Colors.green : Colors.red,
-                      ),
-                    );
-                  }
-
-                  Navigator.pop(context);
-                },
-                child: const Text('Simpan'),
-              ),
-            ],
-          ),
+      detail: detail,
+      sessionId: widget.sessionId,
     );
   }
 
